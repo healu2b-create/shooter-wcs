@@ -1,0 +1,67 @@
+﻿SHOOTER WCS : METTRE LE JEU EN LIGNE
+========================================
+
+Ce dossier contient tout le jeu et son serveur.
+
+
+A. ESSAYER CE SOIR, DEPUIS TON PC (gratuit, sans compte)
+--------------------------------------------------------
+1. Dézippe le dossier.
+2. Double-clique sur lancer.bat. S'il manque un outil, il l'installe ou ouvre
+   la page de téléchargement : fais-le, puis relance lancer.bat.
+3. Une adresse en trycloudflare.com s'affiche. Ouvre-la, crée un salon privé,
+   puis envoie le lien avec le bouton Inviter (dans la pause).
+Le lien change à chaque lancement et s'arrête quand tu fermes les fenêtres.
+
+
+B. UN LIEN PERMANENT ET GRATUIT AVEC RENDER
+-------------------------------------------
+1. Crée un compte sur github.com, puis un dépôt (New repository), par exemple
+   "shooter-wcs".
+2. Dans le dépôt : Add file > Upload files. Glisse-y TOUT LE CONTENU de ce
+   dossier, sans le dossier node_modules s'il existe, puis Commit changes.
+3. Crée un compte sur render.com avec ton compte GitHub.
+4. New > Blueprint, choisis le dépôt, puis Apply. Render lit render.yaml.
+5. Au bout de quelques minutes, Render te donne une adresse en onrender.com.
+   C'est le lien à envoyer.
+L'offre gratuite s'endort après 15 minutes sans joueur : le premier arrivé
+attend environ une minute.
+
+
+C. PLUS DE MONDE
+----------------
+Passe à une offre payante chez Render, ou utilise un autre hébergeur : un
+Dockerfile et un fly.toml (Fly.io, serveur à Paris) sont fournis.
+Garde une seule machine : les salons vivent dans sa mémoire.
+
+
+RÉGLAGES (variables d'environnement)
+------------------------------------
+MAX_SALONS    parties en même temps (20 par défaut, 2 dans render.yaml)
+PAR_ADRESSE   connexions depuis une même box (20 par défaut)
+PORT          port du serveur (8080 par défaut)
+CIBLE         points pour gagner (8 manches ou 40 éliminations par défaut)
+
+
+LE PING
+-------
+Il s'affiche en haut à gauche, à côté du nom du lieu : blanc sous 90 ms,
+orange au-dessus, rouge au-delà de 160 ms.
+- Il dépend surtout de la distance au serveur. Entre joueurs en France, un
+  serveur à Paris (fly.toml) ou à Francfort (render.yaml) convient.
+- Depuis ton PC, branche-le en câble : tout passe par ta connexion.
+- Compte environ 20 Ko/s par joueur.
+
+
+COMMENT ÇA MARCHE
+-----------------
+- Jouer place le joueur dans la partie publique la plus remplie qui a encore
+  de la place. S'il n'y en a pas, une nouvelle s'ouvre.
+- Chaque joueur prend la place d'un bot. S'il part, un bot reprend sa place.
+- Un salon plein (10 joueurs) ouvre tout seul ABCD-2, puis ABCD-3.
+- Une partie vide se ferme après 20 s environ, un salon privé après 10 minutes.
+- Le serveur décide des tirs, des dégâts et de l'argent. Il n'enregistre rien :
+  pseudo et niveaux des races restent dans le navigateur de chacun.
+
+Three.js est sous licence MIT, les polices sous licence SIL OFL (textes dans
+public/lib).

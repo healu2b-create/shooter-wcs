@@ -1,0 +1,17 @@
+# Render lit ce fichier et règle tout seul le service.
+services:
+  - type: web
+    name: shooter-wcs
+    runtime: node
+    region: frankfurt
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: node serveur.js
+    healthCheckPath: /api/etat
+    envVars:
+      - key: MAX_SALONS      # parties en même temps ; à augmenter avec une offre plus puissante
+        value: "2"
+      - key: ECO             # réduit de moitié les réveils et les messages ; à retirer avec une offre payante
+        value: "1"
+      - key: NODE_VERSION
+        value: "22"

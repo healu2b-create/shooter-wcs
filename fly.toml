@@ -1,0 +1,19 @@
+# Fly.io. Garder UNE seule machine : les salons vivent dans sa mémoire (fly scale count 1).
+app = "shooter-wcs"
+primary_region = "cdg"
+
+[env]
+  PORT = "8080"
+  MAX_SALONS = "8"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "connections"
+    hard_limit = 200
+    soft_limit = 150

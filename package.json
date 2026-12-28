@@ -1,0 +1,11 @@
+{
+  "name": "shooter-wcs",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Jeu de tir par équipes dans le navigateur",
+  "main": "serveur.js",
+  "scripts": { "start": "node serveur.js" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "ws": "8.23.4" }
+}

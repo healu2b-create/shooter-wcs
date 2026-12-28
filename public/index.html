@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Shooter WCS</title>
+<meta name="description" content="Jeu de tir par équipes dans le navigateur, sur ordinateur et téléphone. Rejoins tes amis avec un lien.">
+<meta name="serveur" content="1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>@font-face{font-family:'Big Shoulders Stencil';font-weight:100 900;font-display:swap;src:url(lib/polices/big-shoulders-stencil-latin-wght-normal.woff2) format('woff2')}@font-face{font-family:'Big Shoulders';font-weight:100 900;font-display:swap;src:url(lib/polices/big-shoulders-latin-wght-normal.woff2) format('woff2')}@font-face{font-family:'Hanken Grotesk';font-weight:100 900;font-display:swap;src:url(lib/polices/hanken-grotesk-latin-wght-normal.woff2) format('woff2')}</style>
+<style>
+/* Sac de sel au pochoir : rose des bassins, bleu lagon, blanc de sel, ocre des murs. Une seule palette, jour et nuit. */
+:root{color-scheme:light;--rose:#f0788c;--rouge:#b8233f;--lagon:#0e4a56;--nuit:#0a2a32;--sel:#f8fbfa;--ocre:#f2b84f;--menthe:#bfe3dd;
+--titre:"Big Shoulders Stencil","Arial Narrow",Impact,sans-serif;--chiffre:"Big Shoulders","Arial Narrow",sans-serif;--texte:"Hanken Grotesk",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--sel);color:var(--nuit);font:17px/1.55 var(--texte);overflow-x:clip}
+h1,h2,h3{font-family:var(--titre);font-weight:800;line-height:1;margin:0;text-wrap:balance}
+h2{font-size:clamp(38px,5.4vw,52px)}p{margin:0;max-width:66ch}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--ocre);outline-offset:2px}
+.w{max-width:1240px;margin:0 auto;padding:clamp(48px,7vw,88px) 20px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.nav>*{flex:none}.nav{position:sticky;top:0;z-index:20;display:flex;gap:4px 22px;align-items:center;background:var(--nuit);color:var(--sel);padding:0 20px;min-height:56px;overflow-x:auto}
+.nav b{font:800 25px/1 var(--titre);white-space:nowrap;margin-right:auto}
+.nav a{color:inherit;text-decoration:none;font-weight:600;font-size:15px;white-space:nowrap;padding:16px 0}.nav a:hover{color:var(--ocre)}
+</style>
+<header class="nav"><b>Shooter WCS</b><a href="#jeu">Jouer</a><a href="#lesraces">Races</a><a href="#arsenal">Arsenal</a><a href="#carte">Carte</a><a href="#manche">Manches</a><a href="#commandes">Commandes</a></header>
+
+<style>
+.stage{position:relative;height:calc(100svh - 56px);min-height:600px;max-height:980px;background:var(--nuit);overflow:hidden;display:grid;grid-template-columns:minmax(360px,430px) minmax(0,1fr);container-type:size}
+.stage.joue{display:block;user-select:none;-webkit-user-select:none}.stage:fullscreen{max-height:none;height:100vh}
+.vue{position:relative;overflow:hidden;min-height:0}.joue .vue{position:absolute;inset:0}
+.vue canvas#c{position:absolute;inset:0;width:100%;height:100%;display:block}
+.accueil{background:var(--rose);padding:clamp(18px,3.4cqh,40px) 28px;display:flex;flex-direction:column;justify-content:safe center;gap:clamp(10px,2.1cqh,20px);overflow-y:auto}
+.accueil h1{font-size:clamp(64px,13cqh,104px);line-height:.84}
+.accueil>p{font-size:17px;line-height:1.45}
+.choix{border:0;padding:0;margin:0;display:grid;gap:6px}.choix legend{font-weight:700;font-size:15px;padding:0 0 5px}
+.choix div{display:flex;gap:3px}
+.choix label{flex:1;position:relative;display:block}.choix input{position:absolute;inset:0;opacity:0;margin:0;width:100%;height:100%;cursor:pointer}
+.choix span{display:grid;place-items:center;text-align:center;min-height:44px;padding:4px 6px;background:#f8fbfa66;font-weight:600;font-size:15px;line-height:1.15}
+.choix label:first-child span{border-radius:6px 0 0 6px}.choix label:last-child span{border-radius:0 6px 6px 0}
+.choix input:hover+span{background:#f8fbfaaa}.choix input:checked+span{background:var(--nuit);color:var(--sel)}.choix input:focus-visible+span{outline:3px solid var(--nuit);outline-offset:2px}
+.jouer{position:relative;overflow:hidden;border:0;border-radius:6px;background:var(--ocre);color:var(--nuit);font:800 34px/1 var(--titre);min-height:64px;padding:8px 20px;box-shadow:0 5px 0 #a8431f}
+.jouer:hover{background:#ffce70}.jouer:active{transform:translateY(4px);box-shadow:0 1px 0 #a8431f}.jouer:disabled{background:#f8fbfa88;box-shadow:none;cursor:progress}
+.jouer i{position:absolute;inset:0 auto 0 0;width:0;background:var(--ocre)}.jouer span{position:relative}
+html:not(.serveur) :is(.ligne,.serv){display:none!important}.accueil[data-avec=ligne] .solo,.accueil[data-avec=bots] .ligne,.accueil.invite .hote,.accueil:not(.invite) .invit{display:none}
+@media(min-width:761px){.serveur .accueil h1{font-size:clamp(50px,9.5cqh,92px)}.serveur .accueil{gap:clamp(8px,1.7cqh,18px)}}
+#camp{background:var(--sel)}
+.invit{font-weight:700;font-size:17px}.pseudo{display:grid;gap:6px;font-weight:700;font-size:15px}.pseudo input{min-height:46px;border:0;border-radius:6px;background:var(--sel);padding:4px 12px;font-size:17px;font-weight:600}
+.second{border:0;border-radius:6px;background:var(--nuit);color:var(--sel);font-weight:700;min-height:48px}.second:hover{background:var(--lagon)}
+.accueil small{font-size:14px;line-height:1.4}
+@container (max-width:760px){.accueil{padding:20px}.accueil h1{font-size:60px}}
+@media(max-width:760px){.stage:not(.joue){height:auto;max-height:none;grid-template-columns:minmax(0,1fr);container-type:inline-size}.stage:not(.joue) .vue{height:44svh;min-height:260px;order:-1}.accueil h1{font-size:64px}}
+</style>
+<section class="stage" id="jeu" aria-label="Le jeu">
+  <form class="accueil" id="accueil">
+    <h1>Shooter WCS</h1>
+    <p>Cinq contre cinq dans un village de sauniers. Pose la charge ou empêche-les de le faire, une manche après l'autre.</p>
+    <p class="ligne invit" id="invit"></p>
+    <fieldset class="choix serv"><legend>Partie</legend><div><label><input type="radio" name="avec" value="ligne" id="a1" checked><span>En ligne</span></label><label><input type="radio" name="avec" value="bots" id="a2"><span>Contre des bots</span></label></div></fieldset>
+    <label class="ligne pseudo">Ton pseudo<input id="nom" name="nom" maxlength="16" autocomplete="nickname" spellcheck="false"></label>
+    <fieldset class="choix hote"><legend>Mode</legend><div><label><input type="radio" name="mode" value="charge" id="m1" checked><span>Pose de charge</span></label><label><input type="radio" name="mode" value="melee" id="m2"><span>Mêlée</span></label><label><input type="radio" name="mode" value="races" id="m3"><span>Guerre des races</span></label></div></fieldset>
+    <fieldset class="choix solo"><legend>Camp</legend><div><label><input type="radio" name="team" value="garde" id="t1" checked><span>La Garde défend</span></label><label><input type="radio" name="team" value="contre" id="t2"><span>La Contrebande attaque</span></label></div></fieldset>
+    <fieldset class="choix solo"><legend>Niveau des bots</legend><div><label><input type="radio" name="level" value="facile" id="l1"><span>Facile</span></label><label><input type="radio" name="level" value="normal" id="l2" checked><span>Normal</span></label><label><input type="radio" name="level" value="difficile" id="l3"><span>Difficile</span></label><label><input type="radio" name="level" value="expert" id="l4"><span>Expert</span></label></div></fieldset>
+    <button class="jouer" id="go" disabled><i id="barre"></i><span id="golab">Préparation du village</span></button>
+    <button type="button" class="ligne second" id="creer">Créer un salon privé</button>
+    <small class="ligne" id="monde"></small>
+    <small id="note">Clavier et souris. Rien à installer.</small>
+  </form>
+  <div class="vue" id="vue">
+    <canvas id="c"></canvas>
+<style>
+.hud{position:absolute;inset:0;pointer-events:none;color:#fff;font-family:var(--texte);font-size:clamp(13px,1.9cqh,17px);line-height:1.25;text-shadow:0 1px 2px #0009,0 0 8px #0005}
+.hud>*{position:absolute}.num{font:800 clamp(30px,5.6cqh,52px)/.9 var(--chiffre);font-variant-numeric:tabular-nums}
+#radar{left:14px;top:14px;width:clamp(120px,24cqh,210px);height:clamp(120px,24cqh,210px)}#lieu{left:14px;top:calc(clamp(120px,24cqh,210px) + 20px);font-weight:600}
+#score{top:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px}#score b{font:800 clamp(24px,4cqh,36px)/1 var(--chiffre);min-width:1.7em;text-align:center;padding:5px 6px;text-shadow:none}
+#sg{background:var(--menthe);color:var(--nuit);border-radius:20px 4px 4px 20px}#sc{background:var(--rouge);clip-path:polygon(0 0,88% 0,100% 50%,88% 100%,0 100%)}#temps{min-width:2.6em;text-align:center}#temps.alerte{color:#ff9aa8}
+.pts{position:absolute;top:100%;margin-top:6px;display:flex;gap:4px}#pg{right:calc(50% + 48px)}#pc{left:calc(50% + 48px)}.pts i{width:12px;height:12px;background:var(--menthe);border-radius:50%}#pc i{background:#ff6b80;border-radius:0;transform:rotate(45deg) scale(.8)}.pts i.x{opacity:.28}
+#feed{right:14px;top:14px;display:grid;gap:4px;justify-items:end}#feed div{display:flex;gap:8px;align-items:center;background:#0a2a32b8;padding:4px 10px;border-radius:3px;font-weight:600;text-shadow:none}#feed div.moi{outline:2px solid var(--ocre)}#feed img{height:17px;filter:brightness(0) invert(1)}.g{color:var(--menthe)}.k{color:#ff9aa8}#feed u{text-decoration:none;color:var(--ocre);font-size:.86em}
+#vie{left:16px;bottom:14px;display:flex;gap:22px;align-items:end}#vie span,#mun span{display:block;font-weight:600;opacity:.9}#vie .bas{color:#ff8393}
+#mun{right:16px;bottom:14px;text-align:right}#mun small{font:600 .5em/1 var(--chiffre);opacity:.85}#argent{right:16px;bottom:calc(clamp(30px,5.6cqh,52px) + 46px);font:800 clamp(20px,3cqh,28px)/1 var(--chiffre);color:#ffd98a}#argent em{font-style:normal;display:block;text-align:right;font-size:.8em}
+#sac{right:16px;bottom:50%;transform:translateY(60%);display:grid;gap:5px;justify-items:end;opacity:0;transition:opacity .35s}#sac.on{opacity:1}#sac div{display:flex;gap:9px;align-items:center;opacity:.6}#sac div.on{opacity:1}#sac img{height:clamp(20px,3.6cqh,34px);filter:brightness(0) invert(1) drop-shadow(0 1px 2px #000a)}#sac kbd{font:700 13px var(--texte)}
+#mire{left:50%;top:50%;width:0;height:0}#mire i{position:absolute;background:#7dffb0;box-shadow:0 0 0 1px #0007}#mire i:nth-child(-n+2){width:2px;height:9px;left:-1px}#mire i:nth-child(n+3){height:2px;width:9px;top:-1px}
+#point{left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#ff2b3d;box-shadow:0 0 6px #ff2b3d;opacity:0}
+#touche{left:50%;top:50%;width:26px;height:26px;margin:-13px;opacity:0;background:linear-gradient(45deg,#0000 47%,#fff 47% 53%,#0000 53%),linear-gradient(-45deg,#0000 47%,#fff 47% 53%,#0000 53%);-webkit-mask:radial-gradient(circle,#0000 5px,#000 6px);mask:radial-gradient(circle,#0000 5px,#000 6px)}
+#dir{left:50%;top:50%;width:0;height:0}#dir i{position:absolute;left:-46px;top:-150px;width:92px;height:22px;background:#e2203f;clip-path:polygon(0 100%,50% 0,100% 100%,82% 100%,50% 45%,18% 100%);transform-origin:46px 150px}
+#lunette{inset:0;background:radial-gradient(circle at 50% 50%,#0000 0 44cqh,#050a0c 44.4cqh);display:none}#lunette::before,#lunette::after{content:"";position:absolute;background:#0b0f10}#lunette::before{left:calc(50% - .5px);top:0;bottom:0;width:1px}#lunette::after{top:calc(50% - .5px);left:0;right:0;height:1px}
+#blanc{inset:0;background:#fff;opacity:0}#sang{inset:0;opacity:0;box-shadow:inset 0 0 22cqh #c0102e}
+#annonce{left:50%;top:21%;transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .25s}#annonce.on{opacity:1}#annonce b{display:block;font:800 clamp(34px,7.4cqh,68px)/1 var(--titre);white-space:nowrap}#annonce span{font-weight:600;font-size:1.12em}
+#aide{left:50%;bottom:23%;transform:translateX(-50%);text-align:center;font-weight:600;font-size:1.06em;width:min(92cqw,640px)}#prog{left:50%;bottom:31%;width:260px;margin-left:-130px;height:10px;background:#0a2a32aa}#prog i{display:block;height:100%;width:0;background:var(--ocre)}
+#radio{left:16px;bottom:calc(clamp(30px,5.6cqh,52px) + 48px);display:grid;gap:3px}
+.panneau{position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:#0a2a3299;overflow:auto;padding:14px}
+.carton{background:var(--sel);color:var(--nuit);border-radius:8px;padding:22px 24px;width:min(100%,900px);display:grid;gap:16px}
+.carton h2{font-size:38px}.tete{display:flex;justify-content:space-between;gap:16px;align-items:end;flex-wrap:wrap}.tete strong{font:800 32px/1 var(--chiffre)}
+.b2{border:0;border-radius:6px;background:var(--nuit);color:var(--sel);font-weight:700;min-height:46px;padding:8px 20px}.b2:hover{background:var(--lagon)}.b2.clair{background:var(--menthe);color:var(--nuit)}
+.etal{display:grid;grid-template-columns:repeat(auto-fill,minmax(188px,1fr));gap:8px}
+.etal button{border:0;border-radius:6px;background:var(--menthe);text-align:left;padding:8px 12px 9px;display:grid;grid-template-columns:1fr auto;gap:0 8px;align-items:center;min-height:52px}
+.etal button img{grid-column:1/-1;height:46px;width:100%;object-fit:contain}.etal button b{font-size:15px;line-height:1.2}.etal button span{font:800 19px/1 var(--chiffre)}.etal kbd{font:700 13px var(--texte);background:var(--nuit);color:var(--sel);border-radius:3px;padding:1px 6px;margin-right:6px}
+.etal button:hover{background:var(--ocre)}.etal button.cher{opacity:.42}.etal button.eu{background:var(--nuit);color:var(--sel)}.etal button.eu img{filter:brightness(1.7)}.etal button.eu kbd{background:var(--sel);color:var(--nuit)}
+#dit{min-height:1.4em;font-weight:600;font-size:15px}
+.regl{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px 26px}.regl label{display:grid;gap:4px;font-weight:600;font-size:15px}.regl input[type=range]{width:100%;accent-color:var(--rouge);height:30px}.regl select{min-height:44px;border:2px solid var(--nuit);border-radius:6px;background:#fff;padding:4px 8px;font-size:16px}
+.stage:not(.enligne) .reseau,.enligne .horsligne{display:none}.reseau{display:grid;gap:8px;background:var(--menthe);border-radius:6px;padding:12px 14px}.reseau input{flex:1 1 220px;min-height:46px;border:2px solid var(--nuit);border-radius:6px;background:#fff;padding:4px 10px;font-size:16px}
+#lieu small{font-size:.85em;margin-left:8px;opacity:.85;font-variant-numeric:tabular-nums}#lieu .lent{color:#ffc25a;opacity:1}#lieu .dur{color:#ff8a98;opacity:1}#nomvu{left:50%;top:calc(50% + 34px);transform:translateX(-50%);font-weight:700;color:var(--menthe)}.tab tr.bot td:first-child{opacity:.7}
+.rangee{display:flex;gap:10px;flex-wrap:wrap}
+.tab{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:15px}.tab th{text-align:right;font-weight:700;padding:5px 8px}.tab td{padding:5px 8px;text-align:right}.tab :is(th,td):first-child{text-align:left}.tab tr.e{background:var(--menthe)}.tab tbody.kb tr.e{background:var(--rose)}.tab tr.moi td{font-weight:800}.tab tr.mort td{opacity:.5}
+#race{left:50%;bottom:12px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:#0a2a32b8;border-radius:6px;padding:7px 10px;text-shadow:none}#race svg{width:34px;height:34px;color:var(--c);display:block}#rtx{min-width:148px}#rtx b{font-size:1.02em}#rtx span{opacity:.85;margin-left:6px;font-size:.9em}#rtx div{height:6px;background:#fff3;margin-top:5px}#rtx i{display:block;height:100%;background:var(--c)}
+#rbout{display:flex;align-items:center;gap:8px;font-weight:600;opacity:.75;white-space:nowrap}#rbout.pret{opacity:1}#rcd{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;font:800 19px/1 var(--chiffre);background:conic-gradient(#0a2a32 var(--p),#52757c 0)}.pret #rcd{background:var(--c);color:var(--nuit)}
+#coups{left:calc(50% + 46px);top:calc(50% + 26px);font-weight:700;font-size:1.12em}#etat{left:50%;top:61%;transform:translateX(-50%);font-size:1.2em;white-space:nowrap}
+#givre,#braise{inset:0;opacity:0;transition:opacity .2s;box-shadow:inset 0 0 20cqh #6cc9ffcc}#braise{box-shadow:inset 0 0 18cqh #ff8a2acc}
+.rc{opacity:.7;font-size:.9em;margin-left:4px}
+#races{z-index:8}#races .carton{width:min(100%,1180px)}.r4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.r4 button{border:0;border-radius:6px;padding:0 14px 14px;text-align:left;background:var(--menthe);display:flex;flex-direction:column;gap:6px;font-size:14.5px;line-height:1.35}.r4 img{width:calc(100% + 28px);margin:0 -14px 4px;height:clamp(110px,20vh,190px);object-fit:cover;object-position:50% 20%;background:var(--c);border-radius:6px 6px 0 0}.r4 h3{font-size:27px}.r4 em{font-style:normal;font-weight:700}.r4 button:hover{background:#d5efea}.r4 button.eu{background:var(--nuit);color:var(--sel);box-shadow:0 0 0 4px var(--ocre)}
+.avant{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 26px}.avant .choix span{background:var(--menthe)}.avant .choix input:hover+span{background:#d5efea}.avant .choix input:checked+span{background:var(--nuit)}
+@media(max-width:860px){.r4,.avant{grid-template-columns:repeat(2,minmax(0,1fr))}.avant{grid-template-columns:minmax(0,1fr)}}@media(max-width:460px){.r4{grid-template-columns:minmax(0,1fr)}}
+</style>
+    <div class="panneau" id="attente" hidden><div class="carton"><h2 id="attmsg">Connexion</h2><p>Ça prend quelques secondes. Si le serveur dormait, compte une minute.</p></div></div>
+    <div class="hud" id="hud" hidden>
+      <div id="givre"></div><div id="braise"></div><div id="blanc"></div><div id="sang"></div><div id="lunette"></div>
+      <canvas id="radar" width="420" height="420"></canvas><div id="lieu"></div>
+      <div id="score"><b id="sg">0</b><div class="num" id="temps">0:00</div><b id="sc">0</b><div class="pts" id="pg"></div><div class="pts" id="pc"></div></div>
+      <div id="feed"></div><div id="annonce"><b></b><span></span></div><div id="radio"></div>
+      <div id="mire"><i></i><i></i><i></i><i></i></div><div id="point"></div><div id="touche"></div><div id="nomvu"></div><div id="dir"></div>
+      <div id="prog" hidden><i></i></div><div id="aide"></div>
+      <div id="vie"><div><span>Santé</span><div class="num" id="pv">100</div></div><div><span>Gilet</span><div class="num" id="gi">0</div></div></div>
+      <div id="race" hidden><div id="remb"></div><div id="rtx"><b id="rnom"></b><span id="rniv"></span><div><i id="rexp"></i></div></div><div id="rbout"><div id="rcd"></div><span id="rult"></span></div></div><div id="coups"></div><div id="etat"></div>
+      <div id="argent"></div><div id="mun"><span id="arme"></span><div class="num" id="bal"></div></div><div id="sac"></div>
+    </div>
+<style>
+html:not(.tel) .doigt,.tel .souris{display:none!important}
+.enjeu,.enjeu body{overflow:hidden;overscroll-behavior:none}
+.stage.tel.joue{position:fixed;left:0;top:0;width:var(--pw);height:var(--ph);min-height:0;max-height:none;z-index:100;container-type:size}
+.stage.tel.tourne{width:var(--ph);height:var(--pw);transform-origin:0 0;transform:translateX(var(--pw)) rotate(90deg)}
+#tactile{--u:clamp(.84px,.262cqh,1.35px);position:absolute;inset:0;z-index:3;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;color:#fff}
+#tactile button{position:absolute;display:grid;place-items:center;padding:0;border:2px solid #ffffffa6;border-radius:50%;background:#0a2a3266;color:#fff;width:calc(var(--s)*var(--u));height:calc(var(--s)*var(--u));right:calc(var(--r)*var(--u));bottom:calc(var(--b)*var(--u));-webkit-tap-highlight-color:transparent;touch-action:none}
+#tactile svg{width:56%;height:56%;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;display:block}#tactile button>*{pointer-events:none}
+#tactile button.app{background:#f8fbfa8c}#tactile button.actif{background:var(--menthe);color:var(--nuit)}
+[data-b=fire]{--s:88;--r:38;--b:58;background:#b8233f99!important}[data-b=fire].app{background:var(--rouge)!important}#tactile [data-b=fire2]{--s:58;right:auto;left:calc(20*var(--u));bottom:auto;top:calc(126*var(--u))}
+[data-b=alt]{--s:62;--r:140;--b:106}[data-b=jump]{--s:60;--r:20;--b:160}[data-b=crouch]{--s:54;--r:142;--b:38}[data-b=reload]{--s:52;--r:94;--b:174}[data-b=nade]{--s:52;--r:162;--b:180}[data-b=ult]{--s:64;--r:212;--b:62}
+#tactile [data-b=ult]{border-color:var(--c);opacity:.75}#tactile [data-b=ult].pret{opacity:1;background:var(--c);color:var(--nuit)}[data-b=ult] span{width:62%;display:grid}[data-b=ult] svg{width:100%!important;height:auto!important}#tactile [data-b=ult] b{position:absolute;font:800 calc(24*var(--u))/1 var(--chiffre);text-shadow:0 0 6px #000}#tactile [data-b=ult]:not(.pret) span{opacity:.3}
+#tactile [data-b=arme]{width:calc(124*var(--u));height:calc(46*var(--u));right:calc(206*var(--u));bottom:calc(8*var(--u));border-radius:8px;grid-template-columns:1.3fr 1fr;gap:4px;padding:0 8px}[data-b=arme] img{width:100%;height:calc(30*var(--u));object-fit:contain;filter:brightness(0) invert(1)}[data-b=arme] b{font:800 calc(18*var(--u))/1 var(--chiffre);white-space:nowrap}
+#tactile :is([data-b=use],[data-b=buy],[data-b=next]){width:auto;height:46px;padding:0 20px;border-radius:8px;border:0;right:auto;left:50%;transform:translateX(-50%);background:var(--ocre);color:var(--nuit);font-weight:700;font-size:16px;white-space:nowrap}[data-b=use]{bottom:27%!important}[data-b=buy],[data-b=next]{bottom:15%!important}
+#tactile :is([data-b=pause],[data-b=board]){--s:44;top:8px;bottom:auto;right:10px;border-radius:8px}#tactile [data-b=board]{right:calc(20px + 44*var(--u))}
+#manche-t{position:absolute;left:0;top:0;width:0;height:0;opacity:0;pointer-events:none}#manche-t.on{opacity:1}#manche-t::before{content:"";position:absolute;width:30cqh;height:30cqh;margin:-15cqh;border-radius:50%;border:2px solid #ffffff80;background:#0a2a3247}#manche-t i{position:absolute;width:14cqh;height:14cqh;margin:-7cqh;border-radius:50%;background:#f8fbfacc}
+.tel .hud :is(#mun,#sac,#radio,#rbout){display:none}.tel #radar{width:25cqh;height:25cqh;left:10px;top:8px}.tel #lieu{left:calc(25cqh + 20px);top:10px}.tel #argent{left:calc(25cqh + 20px);top:32px;right:auto;bottom:auto;font-size:19px}.tel #argent em{text-align:left}.tel #race{left:calc(25cqh + 16px);top:56px;bottom:auto;transform:none;padding:4px 8px}.tel #race svg{width:24px;height:24px}.tel #rtx{min-width:84px;font-size:12.5px}.tel #rnom{display:none}.tel #rniv{margin:0}
+.tel #vie{left:27cqw;bottom:8px;gap:14px}.tel #vie span{font-size:12px}.tel #feed{top:58px;right:10px;font-size:12.5px}.tel #feed div:nth-last-child(n+4){display:none}.tel #aide{bottom:32%}.tel #prog{bottom:44%}
+.stage.tel.joue .panneau{padding:6px;align-items:start;touch-action:manipulation}.stage.tel.joue .carton{padding:10px 14px;gap:9px;width:100%;margin:auto}.stage.tel.joue .carton h2{font-size:26px}.stage.tel.joue .etal{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.stage.tel.joue .etal button{padding:3px 8px;min-height:46px}.stage.tel.joue .etal img{height:26px}.stage.tel.joue .etal b{font-size:13px}.stage.tel.joue .etal kbd{display:none}.stage.tel.joue .reseau p{font-size:14px;line-height:1.3}.stage.tel.joue .reseau{padding:8px 10px;gap:6px}.stage.tel.joue .regl{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 20px}
+.stage.tel.joue .r4{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.stage.tel.joue .r4 button{padding:0 9px 9px;font-size:12.5px;line-height:1.3;gap:4px}.stage.tel.joue .r4 img{width:calc(100% + 18px);margin:0 -9px 2px;height:21cqh}.stage.tel.joue .r4 h3{font-size:20px}.stage.tel.joue .avant{grid-template-columns:repeat(2,minmax(0,1fr))}.stage.tel.joue #races h2{order:-2}.stage.tel.joue #avant{order:-1}.stage.tel.joue #avant .choix{grid-template-columns:auto minmax(0,1fr);gap:10px;display:flex;align-items:center}.stage.tel.joue #avant .choix div{flex:1}.stage.tel.joue #avant .choix span{font-size:13px;padding:4px}.stage.tel.joue #avant .choix:first-child label:is(:first-child,:last-child){flex:1.6}.stage.tel.joue #avant legend{float:left;padding:0;font-size:14px}.stage.tel.joue #races .tete{position:sticky;bottom:-6px;background:var(--sel);padding:6px 0}.stage.tel.joue .tab :is(th,td){padding:2px 8px;font-size:13px}
+</style>
+    <div id="tactile" hidden></div>
+    <div class="panneau" id="achat" hidden><div class="carton"><div class="tete"><h2>Acheter</h2><strong id="bourse"></strong></div><div class="etal" id="etal"></div><div class="tete"><span id="dit" role="status"></span><button type="button" class="b2" id="finachat">Fermer<span class="souris"> (B)</span></button></div></div></div>
+    <div class="panneau" id="pause" hidden><div class="carton"><h2 id="ptitre">Pause</h2>
+      <div class="reseau"><p>La partie continue pendant ce temps. Salon <b id="codesalon"></b>, envoie ce lien à tes amis :</p><div class="rangee"><input id="lien" readonly aria-label="Lien du salon"><button type="button" class="b2" id="copier">Inviter</button><button type="button" class="b2 clair" id="camp">Changer de camp</button></div></div>
+      <div class="regl"><label class="souris">Sensibilité <span id="vsens"></span><input type="range" id="sens" min="0.2" max="8" step="0.05"></label><label class="doigt">Sensibilité du pouce <span id="vtsens"></span><input type="range" id="tsens" min="0.3" max="2.5" step="0.05"></label><label class="doigt">Aide à la visée<select id="assiste"><option value="oui">Oui</option><option value="non">Non</option></select></label><label class="doigt">Tir automatique sur la cible<select id="auto"><option value="non">Non</option><option value="oui">Oui</option></select></label><label>Champ de vision <span id="vfov"></span><input type="range" id="fov" min="60" max="110" step="1"></label><label>Volume <span id="vvol"></span><input type="range" id="vol" min="0" max="1" step="0.01"></label><label class="horsligne">Force du recul <span id="vrecul"></span><input type="range" id="recul" min="0" max="2" step="0.05"></label><label class="souris">Viser au clic droit<select id="visee"><option value="maintenir">Maintenir le clic</option><option value="basculer">Un clic pour viser, un clic pour arrêter</option></select></label><label>Qualité d'image<select id="qual"><option value="auto">Automatique</option><option value="haute">Haute</option><option value="moyenne">Moyenne</option><option value="basse">Basse</option></select></label></div>
+      <div class="rangee"><button type="button" class="b2" id="reprendre">Reprendre</button><button type="button" class="b2 clair" id="changer" hidden>Changer de race</button><button type="button" class="b2 clair souris" id="plein">Plein écran</button><button type="button" class="b2 clair" id="quitter">Quitter la partie</button></div></div></div>
+    <div class="panneau" id="tableau" hidden><div class="carton"><div class="tete"><h2 id="ttitre">Scores</h2><strong id="tscore"></strong></div><div id="tcorps"></div><p id="tsuite" hidden>La prochaine partie commence dans quelques secondes.</p><div class="rangee" id="tfin" hidden><button type="button" class="b2" id="rejouer">Rejouer</button><button type="button" class="b2 clair" id="retour">Retour à l'accueil</button></div></div></div>
+  </div>
+    <div class="panneau" id="races" hidden><div class="carton"><h2 id="rtitre">Choisis ta race</h2><div class="r4" id="races4"></div>
+      <div class="avant" id="avant"><fieldset class="choix" id="fniv"><legend>Niveau de départ</legend><div><label><input type="radio" name="niv" value="moi" id="n0"><span>Ma progression</span></label><label><input type="radio" name="niv" value="12" id="n1"><span>12</span></label><label><input type="radio" name="niv" value="25" id="n2" checked><span>25</span></label><label><input type="radio" name="niv" value="sup" id="n3"><span>Suprême</span></label></div></fieldset>
+      <fieldset class="choix"><legend>Format</legend><div><label><input type="radio" name="base" value="melee" id="b1" checked><span>Mêlée</span></label><label><input type="radio" name="base" value="charge" id="b2"><span>Pose de charge</span></label></div></fieldset></div>
+      <div class="tete"><span id="rdit" role="status"></span><div class="rangee"><button type="button" class="b2 clair" id="annuler">Annuler</button><button type="button" class="b2" id="entrer">Entrer dans la partie</button></div></div></div></div>
+</section>
+
+<style>
+.lr{background:var(--nuit);color:var(--sel)}.lr .w{display:grid;gap:30px}.fiches{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
+.fiches article{display:grid;gap:8px;align-content:start}.fiches img{width:100%;aspect-ratio:1.05;object-fit:cover;background:var(--c)}.fiches h3{font-size:32px;margin-top:6px}.fiches ul{margin:0;padding:0;list-style:none;font-weight:600}.fiches li{padding:7px 0;border-bottom:1px solid #f8fbfa33}.sup{color:var(--c);font-weight:700}
+@media(max-width:860px){.fiches{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<section class="lr" id="lesraces"><div class="w"><h2>Quatre races, 25 niveaux</h2><p>Dans la Guerre des races, chaque élimination rapporte de l'expérience et renforce tes pouvoirs. Après le niveau 25, la forme suprême ajoute 12 % de puissance. Elle se gagne en jouant.</p><div class="fiches" id="fiches"></div></div></section>
+
+<style>
+.ars{background:var(--menthe)}.ars .w{display:grid;gap:34px}
+.rate{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px 56px}
+.arme{display:grid;gap:10px;align-content:start}.arme img{width:100%;aspect-ratio:2.7;object-fit:contain;filter:drop-shadow(0 14px 10px #0a2a3255)}
+.arme header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;border-top:3px solid var(--nuit);padding-top:10px}.arme h3{font-size:34px}.arme header b{font:800 30px/1 var(--chiffre)}
+.jauges{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:3px 12px;align-items:center;font-size:15px}.jauges i{height:10px;background:#0a2a3226;display:block}.jauges i::before{content:"";display:block;height:100%;width:var(--v);background:var(--rouge)}.jauges b{font:800 18px/1.2 var(--chiffre);text-align:right;min-width:2.4em}
+@media(min-width:681px){.arme:last-child{grid-column:1/-1}.arme:last-child img{aspect-ratio:4.4}}
+@media(max-width:680px){.rate{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="ars" id="arsenal"><div class="w"><h2>Sept armes, sept oiseaux</h2><div class="rate" id="rate"></div></div></section>
+
+<style>
+.carte{background:var(--ocre)}.carte .w{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:44px;align-items:center}
+.carte svg{width:100%;height:auto;display:block}.carte svg text{font:800 15px var(--texte);fill:var(--nuit);text-anchor:middle}.carte svg text.big{font:800 46px var(--titre);fill:var(--rouge)}
+.voies{display:grid;gap:18px;margin-top:26px}.voies div{display:grid;gap:3px}.voies h3{font-size:27px;display:flex;align-items:center;gap:12px}.voies h3::before{content:"";width:44px;height:0;border-top:6px var(--t,solid) var(--c)}
+#plan2+div>p{margin-top:10px}.carte .deux{margin-top:72px}@media(max-width:860px){.carte .w{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="carte" id="carte"><div class="w"><div id="plan"></div><div><h2>Les Salins</h2><div class="voies">
+<div style="--c:#b8233f"><h3>La grande rue</h3><p>Longue ligne de tir le long des bassins, jusqu'au site A. Le Héron y est chez lui.</p></div>
+<div style="--c:#0a2a32"><h3>Le milieu</h3><p>Il ouvre sur le court vers A et sur la porte B. Le tenir coupe la carte en deux.</p></div>
+<div style="--c:#0b7285"><h3>Le tunnel</h3><p>Étroit et sombre, il débouche sur le site B. Pense au fumigène ou à la Bernache.</p></div></div></div></div>
+<div class="w deux"><div id="plan2"></div><div><h2>La Halle haute</h2><p>La carte de la Guerre des races, deux fois plus de terrain, avec un étage à 3,60 m.</p><div class="voies">
+<div style="--c:#fffaf0"><h3>L'étage</h3><p>Quatre escaliers mènent à la galerie de la halle. Deux passerelles la relient au site A, en haut, et à la coursive qui surplombe le site B.</p></div>
+<div style="--c:#1c86c4"><h3>Les perchoirs</h3><p>Six tours sans escalier, faites pour les Humains : ils visent le sommet et se téléportent.</p></div>
+<div style="--c:#8a4f2b"><h3>Sauter</h3><p>Les garde-corps ont des ouvertures. On descend d'un étage sans se blesser, mais il faut un escalier pour remonter.</p></div></div></div></div></section>
+
+<style>
+.man{background:var(--lagon);color:var(--sel)}.man .w{display:grid;gap:34px}
+.frise{display:flex;gap:4px;align-items:stretch}.frise div{padding:16px 14px;display:grid;gap:4px;align-content:start}.frise b{font:800 40px/1 var(--chiffre)}
+.frise>:nth-child(1){flex:1.1;background:var(--menthe);color:var(--nuit)}.frise>:nth-child(2){flex:3.4;background:var(--sel);color:var(--nuit)}.frise>:nth-child(3){flex:2;background:var(--rose);color:var(--nuit)}
+.sous{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px}.sous b{display:block;font:800 40px/1.05 var(--chiffre);color:var(--ocre)}
+@media(max-width:760px){.frise{flex-direction:column}.sous{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<section class="man" id="manche"><div class="w"><h2>Une manche dure moins de trois minutes</h2>
+<div class="frise"><div><b>5 s</b>Tout le monde achète, personne ne bouge.</div><div><b>1 min 55</b>La Contrebande pose la charge en A ou en B. La Garde tient jusqu'au bout du temps ou élimine les cinq attaquants.</div><div><b>40 s</b>La charge est posée. Il faut 10 s pour la désamorcer, 5 avec une pince.</div></div>
+<div class="sous"><div><b>800 $</b>au départ de chaque mi-temps</div><div><b>300 $</b>par élimination, 600 à la mitraillette, 900 au fusil à pompe</div><div><b>3 000 $</b>pour une manche gagnée</div><div><b>2 900 $</b>pour une manche perdue, et davantage si les défaites s'enchaînent</div></div>
+<p>La première équipe à 8 manches l'emporte. Les camps s'échangent après la septième. En mêlée, on réapparaît, toutes les armes sont gratuites et la première équipe à 40 points gagne.</p></div></section>
+
+<style>
+.com .w{display:grid;gap:30px}.touches{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px 40px}
+.touches div{display:flex;gap:14px;align-items:center;min-height:44px}.touches kbd{flex:none;min-width:44px;text-align:center;font:700 16px/1 var(--texte);background:var(--nuit);color:var(--sel);border-radius:6px;padding:11px 10px;box-shadow:0 4px 0 #5b8089}
+.conseils{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:30px;background:var(--rose);padding:28px}.conseils h3{font-size:28px;margin-bottom:8px}
+footer{background:var(--nuit);color:var(--sel)}footer .w{padding-block:36px;display:grid;gap:8px;font-size:15px}
+@media(max-width:760px){.conseils{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="com" id="commandes"><div class="w"><h2>Commandes</h2><div class="touches" id="touches"></div>
+<div class="conseils"><div><h3>Arrête-toi et vise</h3><p>Le clic droit resserre le tir et ralentit ta marche. Un fusil disperse en courant. Donne un petit coup dans l'autre sens pour freiner net.</p></div><div><h3>Accompagne le recul</h3><p>Les balles partent toujours au centre du viseur. Il monte un peu pendant une rafale : retiens la souris vers le bas. Sa force se règle dans la pause.</p></div><div><h3>Règle ta sensibilité</h3><p>Échap ouvre les réglages. L'échelle est celle des FPS sur moteur Source : reprends ton ancienne valeur.</p></div></div></div></section>
+<footer><div class="w"><p>Shooter WCS est un jeu original : carte, armes, personnages et sons ont été créés pour lui. Il n'est lié ni à Valve ni à Blizzard.</p><p>La page reconnaît seule un ordinateur ou un téléphone et adapte les commandes. <span class="serv">En ligne, les bots prennent les places libres et les laissent aux joueurs qui arrivent.</span> Affichage 3D : three.js.</p></div></footer>
+
+<script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/geometries/RoundedBoxGeometry.js":"./lib/RoundedBoxGeometry.js"}}</script>
+<script>function rate(){document.getElementById('golab').textContent='Chargement impossible';document.getElementById('note').textContent="Un fichier du jeu n'a pas pu être chargé. Vérifie ta connexion ou ton bloqueur de contenu, puis recharge la page."}</script>
+<script type="module" src="game/main.js" onerror="rate()"></script>
+</body>
+</html>
