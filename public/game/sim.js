@@ -9,6 +9,7 @@ export const TICK = 1 / 64;
 
 // ads : zoom de la visée au clic droit (0.7 = champ de vision réduit à 70 %) ; viser resserre le tir et ralentit la marche
 // kick : recul vertical par balle (degrés), sway : dérive latérale, spread : dispersion debout (degrés)
+const REGEN = { wait: 4, rate: 5 };      // secondes sans tirer ni être visé, puis points de vie rendus par seconde
 export const ARMS = {
   couteau: { name: 'Couteau à sel', cat: 'couteau', slot: 3, price: 0, dmg: 40, rate: .5, speed: 1, melee: true, draw: .4 },
   goeland: { name: 'Goéland 9', cat: 'pistolet', slot: 2, price: 200, dmg: 16, clip: 15, res: 60, rate: .105, auto: true, range: .8, spread: .32, move: 1.0, kick: 0.36, sway: 0.06, max: 1.1, reload: 2.1, speed: .98, ads: 0.84, draw: .45, pen: .55, reward: 300, info: 'Pistolet de départ, rapide et stable. Il tire tant que tu appuies.' },
@@ -80,7 +81,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     p.x = p.px = x; p.z = p.pz = z; p.y = p.py = y; p.yaw = p.spawnYaw = s.yaw ?? R() * 6.28; p.pitch = 0; p.vx = p.vy = p.vz = 0; p.crouch = 0; p.h = 1.8; p.ground = true; }
   function fresh(p, keep) {
     if (!keep) { p.inv = {}; give(p, 'couteau'); give(p, 'goeland'); p.armor = 0; p.kit = false; p.nade = { he: 0, flash: 0, smoke: 0 }; }
-    p.nade.he = Math.max(1, p.nade.he); p.cook = p.nadeT = 0;      // tout le monde part avec une grenade
+    p.nade.he = Math.max(1, p.nade.he); p.cook = p.nadeT = 0; p.combat = S.time;      // tout le monde part avec une grenade
     for (const k in p.inv) if (ARMS[k].clip) { p.inv[k].clip = ARMS[k].clip; p.inv[k].res = ARMS[k].res; }
     Object.assign(p, { hp: 100, alive: true, reloading: 0, shots: 0, punchP: 0, punchY: 0, scope: 0, ads: 0, flash: 0, act: null, slow: 0, next: S.time + .4, spotted: 0, ultAt: S.time + (S.mode === 'melee' ? 2 : 8), cmd: { f: 0, s: 0 }, damage: 0 });
     dress(p); p.cur = best(p); p.ai = p.human || client ? null : newAi(p);
@@ -211,6 +212,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     if (client || mute) return 0;      // en ligne, seul le serveur décide des dégâts
     if (!q.alive || S.phase === 'freeze') return 0; if (by && by !== q && by.team === q.team) return 0;
     const magic = k === 'feu' || k === 'eclair'; if (q.armor > 0 && k !== 'chute' && !magic) { const pen = ARMS[k]?.pen ?? .6, r = dmg * pen; q.armor = Math.max(0, q.armor - (dmg - r) * .5); dmg = r; }
+    q.combat = S.time; if (by && by !== q) by.combat = S.time;
     dmg = Math.min(q.hp, Math.max(1, Math.round(dmg))); q.hp -= dmg; q.slow = Math.max(q.slow, k === 'chute' || magic ? 0 : .35); if (!magic) q.punchP += (head ? 2.2 : .8) * (q.armor ? .5 : 1) * D; emit('hurt', { p: q, by, dmg, head, k }); if (by && by !== q) by.damage += dmg;
     if (q.ai && by && !q.ai.target) { q.ai.look = { y: by.y, x: by.x + (R() - .5) * 4, z: by.z + (R() - .5) * 4, t: S.time + 1.6 }; }
     if (q.hp <= 0) die(q, by, k, head); return dmg;
@@ -244,10 +246,14 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     const w = arm(p); if (!w || w.melee) return 0; const sp = Math.hypot(p.vx, p.vz) / 6.985;
     return ((w.scope && !p.scope ? w.noscope : w.spread) + w.move * Math.max(0, sp - .12) + (p.ground ? 0 : 5)) * (p.crouch > .5 && p.ground ? .72 : 1) * (1 - (w.pellets ? .25 : .5) * p.ads) + Math.min(p.shots, 12) * (w.pellets ? 0 : .025);
   };
+  // une balle qui passe à moins de 2 m compte comme un tir reçu, même ratée
+  function frolés(p, o, ends) {
+    for (const q of enemies(p)) { const y = q.y + 1; for (const e of ends) { const dx = e.x - o[0], dy = e.y - o[1], dz = e.z - o[2], t = clamp(((q.x - o[0]) * dx + (y - o[1]) * dy + (q.z - o[2]) * dz) / (dx * dx + dy * dy + dz * dz || 1), 0, 1); if (Math.hypot(o[0] + dx * t - q.x, o[1] + dy * t - y, o[2] + dz * t - q.z) < 2) { q.combat = S.time; break; } } }
+  }
   function fire(p, alt) {
     const w = arm(p), k = p.cur, inv = p.inv[k];
     if (w.melee) {
-      p.next = S.time + (alt ? 1.1 : w.rate); emit('swing', { p, alt }); const o = [p.x, eye(p), p.z], d = dir(p.yaw, p.pitch);
+      p.next = S.time + (alt ? 1.1 : w.rate); p.combat = S.time; emit('swing', { p, alt }); const o = [p.x, eye(p), p.z], d = dir(p.yaw, p.pitch);
       for (const q of enemies(p)) { const g = seenBy(p, q), h = hitBody(o, d, g) || hitBody(o, dir(p.yaw + .15, p.pitch), g) || hitBody(o, dir(p.yaw - .15, p.pitch), g); if (h && h.t < 1.75) { const back = Math.cos(wrap(p.yaw - q.yaw)) > .5; { const cl = p.pw?.claw || 1, got = hurt(q, (alt ? (back ? 200 : 65) : (back ? 90 : 40)) * cl, p, k, false); if (got) heal(p, got * 1.5); } if (!client) emit('hit', { p, q, kind: 'body', x: o[0] + d[0] * h.t, y: o[1] + d[1] * h.t, z: o[2] + d[2] * h.t }); return; } }
       const m = M.ray(...o, ...d, 1.7); if (m) emit('hit', { p, kind: 'wall', ...m }); return;
     }
@@ -263,7 +269,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
       if (who) { if (!client) emit('hit', { p, q: who, kind: 'body', head: best.head, ...e }); strike(who, w.dmg * best.mul * Math.pow(w.range, t / 12.7), p, k, !!best.head, w.pellets ? .3 : 1); }
       else if (wall) emit('hit', { p, kind: 'wall', nx: wall.nx, ny: wall.ny, nz: wall.nz, mat: wall.box.kind, ...e });
     }
-    emit('shot', { p, k, ends }); noise(p, 45);
+    emit('shot', { p, k, ends }); noise(p, 45); p.combat = S.time; if (!client) frolés(p, o, ends);
     // recul : d'abord vers le haut, puis de gauche à droite, toujours pareil pour une arme donnée
     p.shots = Math.min(p.shots + 1, 40); const f = p.human ? S.recoil : 1, n = p.shots, up = f * w.kick * (n < 9 ? 1 : .35) * (p.crouch > .5 ? .8 : 1) * (1 - .25 * p.ads) * D, cap = w.max * D * Math.max(f, .01);
     p.punchP = Math.min(cap, p.punchP + up); p.punchY += f * w.sway * D * (n < 4 ? (R() - .5) * .8 : Math.sin(n * .42 + w.price) * 1.1 + (R() - .5) * .5); p.punchY = clamp(p.punchY, -cap * .6, cap * .6);
@@ -273,7 +279,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
   S.dir = dir;
   function startReload(p) { const w = arm(p), i = p.inv[p.cur]; if (!w?.clip || !i || p.reloading || i.clip >= w.clip || i.res <= 0) return; p.reloading = S.time + w.reload; p.scope = 0; p.rescope = 0; emit('reload', { p, t: w.reload }); }
   function throwNade(p, soft) {
-    const k = p.cur; p.cook = 0; p.nade[k]--; if (client) { emit('throw', { p, k }); p.cur = ''; select(p, best(p)); return; } const d = dir(p.yaw, p.pitch + (soft ? .05 : .16)), v = soft ? 9.2 : 21.5;
+    const k = p.cur; p.cook = 0; p.combat = S.time; p.nade[k]--; if (client) { emit('throw', { p, k }); p.cur = ''; select(p, best(p)); return; } const d = dir(p.yaw, p.pitch + (soft ? .05 : .16)), v = soft ? 9.2 : 21.5;
     S.nades.push({ id: ++uid, k, by: p, x: p.x + d[0] * .4, y: eye(p) - .05, z: p.z + d[2] * .4, vx: d[0] * v + p.vx * .8, vy: d[1] * v + Math.max(0, p.vy) * .5, vz: d[2] * v + p.vz * .8, t: S.time + (k === 'smoke' ? 1.9 : 1.6), n: 0 });
     emit('throw', { p, k }); p.cur = ''; select(p, best(p));
   }
@@ -497,6 +503,8 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     if (S.phase === 'freeze' && S.time >= S.until) { S.phase = 'live'; S.live0 = S.time; S.until = S.time + (S.mode === 'melee' ? (target > 60 ? 900 : 600) : RULES.live); emit('live'); }
     if (S.phase === 'over' && S.time >= S.until) { if (S.over) { if (!S.done) { S.done = true; emit('match', { win: S.over }); } return; } startRound(); }
     for (const p of S.players) { if (!p.alive) { p.px = p.x; p.py = p.y; p.pz = p.z; if (p.revive && S.time >= p.revive && S.phase === 'live') revive(p); if (p.queue) obey(p, dt); continue; } if (p.queue) { obey(p, dt); continue; } if (p.ai) drive(p, dt); step(p, dt); }
+    // hors combat : la vie remonte doucement
+    if (S.phase === 'live') for (const p of S.players) if (p.alive && p.hp < 100 && S.time - p.combat > REGEN.wait) p.hp = Math.min(100, p.hp + REGEN.rate * dt);
     // filet de sécurité : quelqu'un hors de la carte revient à son départ
     for (const p of S.players) if (p.alive && !client && !(p.y > -3 && Math.abs(p.x) < M.W && Math.abs(p.z) < M.H)) { place(p, M.spawns[p.team][p.id % 5]); if (p.ai) p.ai.path = null; S.hors = (S.hors || 0) + 1; }
     for (let i = 0; i < S.players.length; i++) for (let j = i + 1; j < S.players.length; j++) { const a = S.players[i], b = S.players[j]; if (!a.alive || !b.alive || Math.abs(a.y - b.y) > 1.5) continue; const dx = a.x - b.x, dz = a.z - b.z, d = Math.hypot(dx, dz); if (d < .6 && d > .001 && S.phase !== 'freeze') { const f = (.6 - d) * 9 / d; a.vx += dx * f * dt * 8; a.vz += dz * f * dt * 8; b.vx -= dx * f * dt * 8; b.vz -= dz * f * dt * 8; } }

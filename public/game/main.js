@@ -149,13 +149,13 @@ const glyph = r => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${GLYPH
 const procs = []; function proc(text, color) { if (!text) return; const l = procs.find(q => q.text === text && q.t > .7); if (l) { l.t = 1.3; return; } procs.push({ text, color, t: 1.3 }); if (procs.length > 5) procs.shift(); drawProcs(); } const drawProcs = () => { $('coups').innerHTML = procs.map(q => `<div style="color:${q.color}">${esc(q.text)}</div>`).join(''); };
 const store = (() => { try { return JSON.parse(localStorage.getItem('fdp-xp') || '{}'); } catch { return {}; } })();
 function saveXp() { if (!S?.prog || !conf?.races?.keep) return; store[S.prog.race] = S.prog.xp; try { localStorage.setItem('fdp-xp', JSON.stringify(store)); } catch { /* stockage indisponible */ } }
-let sang = 0, txt = {}; const set = (id, v) => { if (txt[id] !== v) { txt[id] = v; $(id).textContent = v; } }, html = (id, v) => { if (txt[id] !== v) { txt[id] = v; $(id).innerHTML = v; } };
+let sang = 0, soinT = 0, soinP = null, soinV = 0, txt = {}; const set = (id, v) => { if (txt[id] !== v) { txt[id] = v; $(id).textContent = v; } }, html = (id, v) => { if (txt[id] !== v) { txt[id] = v; $(id).innerHTML = v; } };
 const K = c => ({ KeyW: 'Z', KeyA: 'Q', KeyQ: 'A', KeyZ: 'W' }[c] && azerty ? { KeyW: 'Z', KeyA: 'Q', KeyQ: 'A', KeyZ: 'W' }[c] : c.replace('Key', ''));
 let pingT = 0, pings = ''; const nadeNames = ['he', 'flash', 'smoke']; let sacT = 0, sacKey = '', heN = 1;
 function slots(p) { const l = [[1, S.slotOf(p, 1)], [2, S.slotOf(p, 2)], [3, 'couteau']].filter(s => s[1]); for (const n of nadeNames) if (p.nade[n]) l.push([4, n]); if (S.bomb?.carrier === p) l.push([5, 'bombe']); return l; }
 function hud(dt) {
   const y = S.you, p = focus() || y, a = ARMS[p.cur], inv = p.inv[p.cur];
-  set('pv', String(p.alive ? Math.ceil(p.hp) : 0)); $('pv').classList.toggle('bas', p.hp < 30); set('gi', String(Math.ceil(p.armor)));
+  set('pv', String(p.alive ? Math.ceil(p.hp) : 0)); soinT = p === soinP && p.alive && p.hp > soinV && S.time - (p.born || 0) > 1 ? .4 : Math.max(0, soinT - dt); soinP = p; soinV = p.hp; $('pv').classList.toggle('bas', p.hp < 30 && !soinT); $('pv').classList.toggle('soin', soinT > 0); set('gi', String(Math.ceil(p.armor)));
   set('arme', a?.name || GEAR[p.cur]?.name || (p.cur === 'bombe' ? 'Charge' : '')); html('bal', inv && a?.clip ? `${inv.clip} <small>/ ${inv.res}</small>` : nadeNames.includes(p.cur) ? String(p.nade[p.cur]) : '');
   html('argent', S.mode === 'charge' ? money(y.money) : ''); html('lieu', (p.alive ? M.placeName(p.x, p.z, p.y) : '') + pings); set('sg', String(S.score.garde)); set('sc', String(S.score.contre));
   const b = S.bomb, left = S.phase === 'over' ? 0 : Math.max(0, S.until - S.time), pl = b?.state === 'planted'; const s = Math.ceil(left - .001); set('temps', pl ? 'Charge' : S.phase === 'over' ? '–' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`); $('temps').classList.toggle('alerte', pl || (S.phase === 'live' && left < 11));
