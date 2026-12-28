@@ -237,7 +237,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     return best;
   }
   S.inaccuracy = p => {
-    const w = arm(p); if (!w || w.melee) return 0; const sp = Math.hypot(p.vx, p.vz) / 6.35;
+    const w = arm(p); if (!w || w.melee) return 0; const sp = Math.hypot(p.vx, p.vz) / 6.985;
     return ((w.scope && !p.scope ? w.noscope : w.spread) + w.move * Math.max(0, sp - .12) + (p.ground ? 0 : 5)) * (p.crouch > .5 && p.ground ? .72 : 1) * (1 - (w.pellets ? .25 : .5) * p.ads) + Math.min(p.shots, 12) * (w.pellets ? 0 : .025);
   };
   function fire(p, alt) {
@@ -281,7 +281,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     // accroupi
     const want = c.crouch ? 1 : 0; if (want > p.crouch || (want < p.crouch && !M.blocked(p.x, p.y, p.z, 1.8))) p.crouch = clamp(p.crouch + Math.sign(want - p.crouch) * dt * 7, 0, 1); p.h = 1.8 - .5 * p.crouch;
     // déplacement façon Source : friction au sol, accélération, contrôle en l'air
-    let max = 6.35 * (w?.speed ?? .96) * (p.scope ? .6 : 1 - .32 * p.ads) * (p.slow ? .72 : 1); if (p.crouch > .5 && p.ground) max *= .36; else if (c.walk) max *= .52; if (p.pw) { if (p.chill > S.time) max *= .5; if (p.cur === 'couteau' && p.pw.run) max *= p.pw.run; if (p.rooted > S.time) { max = 0; if (p.ground) p.vx = p.vz = 0; } } if (frozen || busy) max = 0;
+    let max = 6.985 * (w?.speed ?? .96) * (p.scope ? .6 : 1 - .32 * p.ads) * (p.slow ? .72 : 1); if (p.crouch > .5 && p.ground) max *= .36; else if (c.walk) max *= .52; if (p.pw) { if (p.chill > S.time) max *= .5; if (p.cur === 'couteau' && p.pw.run) max *= p.pw.run; if (p.rooted > S.time) { max = 0; if (p.ground) p.vx = p.vz = 0; } } if (frozen || busy) max = 0;
     const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw); let ix = -sy * c.f + cy * c.s, iz = -cy * c.f - sy * c.s; const il = Math.hypot(ix, iz); if (il > 0) { ix /= il; iz /= il; }
     if (p.ground) {
       if (c.jump && !frozen && !busy && !(p.rooted > S.time)) { p.vy = 7.35; p.ground = false; emit('jump', { p }); }
@@ -292,7 +292,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     const air = !p.ground; if (p.ground) p.vy = -.5; p.land = 0; M.moveBody(p, dt);
     if (air && p.ground) { const v = -(p.land || 0); emit('land', { p, v }); if (v > 14.5) hurt(p, (v - 14.5) * 9, null, 'chute'); }
     // bruits de pas
-    const v = Math.hypot(p.vx, p.vz); if (p.ground && v > 3.6) { p.stepDist += v * dt; if (p.stepDist > 2.15) { p.stepDist = 0; emit('step', { p, wet: p.y < -.2 }); noise(p, 13); } }
+    const v = Math.hypot(p.vx, p.vz); if (p.ground && v > 3.96) { p.stepDist += v * dt; if (p.stepDist > 2.35) { p.stepDist = 0; emit('step', { p, wet: p.y < -.2 }); noise(p, 13); } }
   }
   function step(p, dt) {
     const c = p.cmd; p.px = p.x; p.py = p.y; p.pz = p.z; p.pcrouch = p.crouch;
