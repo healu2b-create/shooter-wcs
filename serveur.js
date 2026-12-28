@@ -29,7 +29,7 @@ class Salon {
   constructor(id, o) { this.id = id; this.o = o; this.joueurs = new Map(); this.vide = Date.now(); this.n = randomInt(SNAP); this.evs = []; this.roster = ''; this.neuf(); }
   neuf() {
     const { mode, races, niv, level } = this.o, xp = niv === 'moi' ? 0 : xpFor(niv === 'sup' ? MAX : +niv, niv === 'sup');
-    this.S = createSim({ online: true, human: false, mode, level, target: CIBLE || (mode === 'melee' ? 40 : 8), races: races ? { xp } : null }); this.fin = 0; this.evs.length = 0; this.roster = ''; this.vu = {};
+    this.S = createSim({ online: true, human: false, mode, level, target: CIBLE || (mode === 'melee' ? (races ? 100 : 40) : 8), races: races ? { xp } : null }); this.fin = 0; this.evs.length = 0; this.roster = ''; this.vu = {};
   }
   get places() { return PLACES - this.joueurs.size; }
   placer(c, camp, libre = false) {

@@ -48,7 +48,7 @@ export function connect({ url, hello, onRoom, onInfo, onError, onClose }) {
   /* appelé avant chaque pas de jeu local */
   N.record = view => {
     const S = N.S, p = S.you; view.yaw = quant.yaw(wrap(view.yaw)); view.pitch = quant.yaw(view.pitch); p.yaw = view.yaw; p.pitch = view.pitch; const c = p.cmd; c.f = quant.move(c.f || 0); c.s = quant.move(c.s || 0);
-    const k = { n: ++seq, yaw: p.yaw, pitch: p.pitch, cmd: { ...c }, seen: Math.max(0, now() + off - N.delay) }; if (p.alive) sent.push(k); if (sent.length > 128) sent.shift(); out.push(packCmd(k)); c.ult = false; if (c.sel || c.drop || c.reload || c.fire || p.reloading) act = now(); if (!p.alive) { c.sel = null; c.pick = c.drop = false; }
+    const k = { n: ++seq, yaw: p.yaw, pitch: p.pitch, cmd: { ...c }, seen: Math.max(0, now() + off - N.delay) }; if (p.alive) sent.push(k); if (sent.length > 128) sent.shift(); out.push(packCmd(k)); c.ult = false; if (c.sel || c.drop || c.reload || c.fire || p.cook || p.reloading) act = now(); if (!p.alive) { c.sel = null; c.pick = c.drop = false; }
     if (out.length >= (N.room.lot || 1)) { if (ws.bufferedAmount < 60000) say({ t: 'c', c: out }); out = []; }
   };
   /* appelé à chaque image : heure, autres joueurs, événements arrivés à maturité */

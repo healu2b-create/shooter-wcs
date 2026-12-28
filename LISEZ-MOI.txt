@@ -40,7 +40,7 @@ RÉGLAGES (variables d'environnement)
 MAX_SALONS    parties en même temps (20 par défaut, 2 dans render.yaml)
 PAR_ADRESSE   connexions depuis une même box (20 par défaut)
 PORT          port du serveur (8080 par défaut)
-CIBLE         points pour gagner (8 manches ou 40 éliminations par défaut)
+CIBLE         points pour gagner (8 manches, 40 éliminations, 100 en Guerre des races)
 
 
 LE PING

@@ -11,7 +11,7 @@ export const TICK = 1 / 64;
 // kick : recul vertical par balle (degrés), sway : dérive latérale, spread : dispersion debout (degrés)
 export const ARMS = {
   couteau: { name: 'Couteau à sel', cat: 'couteau', slot: 3, price: 0, dmg: 40, rate: .5, speed: 1, melee: true, draw: .4 },
-  goeland: { name: 'Goéland 9', cat: 'pistolet', slot: 2, price: 200, dmg: 16, clip: 15, res: 60, rate: .14, range: .8, spread: .45, move: 1.6, kick: 0.7, sway: 0.15, max: 2, reload: 2.1, speed: .98, ads: 0.84, draw: .45, pen: .55, reward: 300, info: 'Pistolet de départ, précis à l\'arrêt.' },
+  goeland: { name: 'Goéland 9', cat: 'pistolet', slot: 2, price: 200, dmg: 16, clip: 15, res: 60, rate: .105, auto: true, range: .8, spread: .32, move: 1.0, kick: 0.36, sway: 0.06, max: 1.1, reload: 2.1, speed: .98, ads: 0.84, draw: .45, pen: .55, reward: 300, info: 'Pistolet de départ, rapide et stable. Il tire tant que tu appuies.' },
   cormoran: { name: 'Cormoran .50', cat: 'pistolet', slot: 2, price: 700, dmg: 34, clip: 7, res: 28, rate: .26, range: .84, spread: .5, move: 3, kick: 2.3, sway: 0.35, max: 5, reload: 2.2, speed: .96, ads: 0.82, draw: .55, pen: .85, reward: 300, info: 'Lent, mais presque mortel en pleine tête.' },
   sterne: { name: 'Sterne 5', cat: 'mitraillette', slot: 1, price: 1250, dmg: 14, clip: 30, res: 120, rate: .072, auto: true, range: .74, spread: .75, move: 1.1, kick: 0.38, sway: 0.22, max: 2.6, reload: 2.3, speed: .97, ads: 0.8, draw: .5, pen: .6, reward: 600, info: 'Tire en courant. Double prime par élimination.' },
   bernache: { name: 'Bernache', cat: 'fusil à pompe', slot: 1, price: 1700, dmg: 11, pellets: 9, clip: 7, res: 32, rate: .88, range: .45, spread: 2.6, move: .8, kick: 2.6, sway: 0.3, max: 4.5, reload: 2.9, speed: .92, ads: 0.86, draw: .6, pen: .55, reward: 900, info: 'Imbattable au coin d\'un tunnel, inutile de loin.' },
@@ -72,7 +72,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
   const give = (p, k) => { const s = ARMS[k].slot, old = slotOf(p, s); if (old) delete p.inv[old]; p.inv[k] = { clip: ARMS[k].clip || 0, res: ARMS[k].res || 0 }; };
   function select(p, k) {
     if (!k || k === p.cur || !p.alive) return; if (!isNade(k) && k !== 'bombe' && !p.inv[k]) return; if (isNade(k) && !p.nade[k]) return; if (k === 'bombe' && S.bomb?.carrier !== p) return;
-    if (!isNade(p.cur) && p.cur !== 'bombe') p.last = p.cur; p.cur = k; p.reloading = 0; p.scope = 0; p.shots = 0; p.next = S.time + (ARMS[k]?.draw ?? .45); p.act = null; emit('draw', { p });
+    if (!isNade(p.cur) && p.cur !== 'bombe') p.last = p.cur; p.cur = k; p.reloading = 0; p.scope = 0; p.shots = 0; p.next = S.time + (ARMS[k]?.draw ?? .45); p.act = null; p.cook = 0; emit('draw', { p });
   }
   const best = p => slotOf(p, 1) || slotOf(p, 2) || 'couteau';
   function place(p, s) {      // léger décalage au hasard, mais jamais dans un mur
@@ -80,6 +80,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     p.x = p.px = x; p.z = p.pz = z; p.y = p.py = y; p.yaw = p.spawnYaw = s.yaw ?? R() * 6.28; p.pitch = 0; p.vx = p.vy = p.vz = 0; p.crouch = 0; p.h = 1.8; p.ground = true; }
   function fresh(p, keep) {
     if (!keep) { p.inv = {}; give(p, 'couteau'); give(p, 'goeland'); p.armor = 0; p.kit = false; p.nade = { he: 0, flash: 0, smoke: 0 }; }
+    p.nade.he = Math.max(1, p.nade.he); p.cook = p.nadeT = 0;      // tout le monde part avec une grenade
     for (const k in p.inv) if (ARMS[k].clip) { p.inv[k].clip = ARMS[k].clip; p.inv[k].res = ARMS[k].res; }
     Object.assign(p, { hp: 100, alive: true, reloading: 0, shots: 0, punchP: 0, punchY: 0, scope: 0, ads: 0, flash: 0, act: null, slow: 0, next: S.time + .4, spotted: 0, ultAt: S.time + (S.mode === 'melee' ? 2 : 8), cmd: { f: 0, s: 0 }, damage: 0 });
     dress(p); p.cur = best(p); p.ai = p.human || client ? null : newAi(p);
@@ -127,7 +128,10 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     else if (w.ring) { emit('ult', { p, kind: 'ring', r: w.ring }); for (const q of enemies(p)) if (Math.hypot(q.x - p.x, q.z - p.z) < w.ring && S.sees(p, q)) { q.rootSafe = 0; root(q, p, .5); burn(q, p, w.burn.d); } done = true; }
     if (done) p.ultAt = S.time + w.cd; else if (p.human) emit('noult', { p }); return done;
   }
+  const stock = p => p.pw?.stock || 1;      // grenades explosives qu'on peut porter
+  S.stock = stock;
   function raceStep(p) {
+    if (p.pw.refill && S.phase === 'live') { if (p.nade.he >= stock(p)) p.nadeT = 0; else if (!p.nadeT) p.nadeT = S.time + p.pw.refill; else if (S.time >= p.nadeT) { p.nade.he++; p.nadeT = 0; } }
     if (p.fire && S.time >= p.fire.next) { const f = p.fire; f.next += .5; if (--f.n <= 0) p.fire = null; hurt(p, f.d, f.by, 'feu', false); if (!p.alive) return; }
     if (p.leap > S.time) { for (const q of enemies(p)) if (Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 1.5) { p.leap = 0; p.vx *= .2; p.vz *= .2; const got = hurt(q, p.pw.leap, p, 'bond', false); if (got) { const n = Math.min(100 - p.hp, got); p.hp += n; emit('proc', { p: q, by: p, kind: 'crit', n: got }); } break; } } else if (p.ground) p.leap = 0;
     if (p.cmd.ult) { p.cmd.ult = false; ult(p); }
@@ -144,7 +148,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     if (p.money < price) return 'Pas assez d\'argent.';
     if (a) { if (p.inv[k]) return 'Déjà dans ton sac.'; const old = slotOf(p, a.slot); if (old && a.slot === 1) drop(p, old); give(p, k); p.cur = ''; select(p, k); }
     else if (k === 'gilet') { if (p.armor >= 100) return 'Déjà équipé.'; p.armor = 100; } else if (k === 'kit') { if (p.kit) return 'Déjà équipé.'; p.kit = true; }
-    else { if (p.nade[k] >= (k === 'flash' ? 2 : 1)) return 'Tu ne peux pas en porter plus.'; p.nade[k]++; }
+    else { if (k === 'he' && S.mode === 'melee') return 'Tu en reçois une à chaque retour.'; if (p.nade[k] >= (k === 'flash' ? 2 : k === 'he' ? stock(p) : 1)) return 'Tu ne peux pas en porter plus.'; p.nade[k]++; }
     p.money -= price; emit('buy', { p, k }); return null;
   }
   function drop(p, k) { const w = p.inv[k]; if (!w || ARMS[k].slot !== 1) return; delete p.inv[k]; S.drops.push({ id: ++uid, k, clip: w.clip, res: w.res, x: p.x, y: p.y, z: p.z, yaw: R() * 6.28 }); if (S.drops.length > 14) S.drops.shift(); }
@@ -269,7 +273,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
   S.dir = dir;
   function startReload(p) { const w = arm(p), i = p.inv[p.cur]; if (!w?.clip || !i || p.reloading || i.clip >= w.clip || i.res <= 0) return; p.reloading = S.time + w.reload; p.scope = 0; p.rescope = 0; emit('reload', { p, t: w.reload }); }
   function throwNade(p, soft) {
-    const k = p.cur; p.nade[k]--; if (client) { emit('throw', { p, k }); p.cur = ''; select(p, best(p)); return; } const d = dir(p.yaw, p.pitch + (soft ? .05 : .16)), v = soft ? 7 : 16.5;
+    const k = p.cur; p.cook = 0; p.nade[k]--; if (client) { emit('throw', { p, k }); p.cur = ''; select(p, best(p)); return; } const d = dir(p.yaw, p.pitch + (soft ? .05 : .16)), v = soft ? 9.2 : 21.5;
     S.nades.push({ id: ++uid, k, by: p, x: p.x + d[0] * .4, y: eye(p) - .05, z: p.z + d[2] * .4, vx: d[0] * v + p.vx * .8, vy: d[1] * v + Math.max(0, p.vy) * .5, vz: d[2] * v + p.vz * .8, t: S.time + (k === 'smoke' ? 1.9 : 1.6), n: 0 });
     emit('throw', { p, k }); p.cur = ''; select(p, best(p));
   }
@@ -306,10 +310,12 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     const rec = S.time - p.next > .02 ? 12 : 3.4, k = Math.exp(-rec * dt); p.punchP *= k; p.punchY *= k; if (S.time > p.next + .22) p.shots = Math.max(0, p.shots - dt * 28);
     if (p.rescope && S.time >= p.next) { if (w?.scope) p.scope = p.rescope; p.rescope = 0; }
     if (p.reloading && S.time >= p.reloading) { const i = p.inv[p.cur], n = Math.min(w.clip - i.clip, i.res); i.clip += n; i.res -= n; p.reloading = 0; p.shots = 0; }
-    if (frozen) { p.held = c.fire; use(p, dt, false); return; }
+    if (frozen) { p.held = c.fire; p.cook = 0; use(p, dt, false); return; }
+    // grenade : la touche enfoncée la garde en main, la relâcher la lance
+    if (!isNade(p.cur) || busy) p.cook = 0; else if (c.fire && !p.held) p.cook = 1; else if (c.alt && !p.altHeld && !p.cook) p.cook = 2;
     if (c.reload && !isNade(p.cur) && p.cur !== 'bombe') startReload(p);
     if (S.time >= p.next && !busy) {
-      if (isNade(p.cur)) { if ((c.fire || c.alt) && !p.held) throwNade(p, c.alt && !c.fire); }
+      if (isNade(p.cur)) { if (p.cook && !c.fire && !c.alt) throwNade(p, p.cook === 2); }
       else if (p.cur !== 'bombe') {
         if (c.fire && (w.auto || !p.held || w.melee) && !p.reloading) fire(p, false);
         else if (c.fire && p.reloading && w.pellets && p.inv[p.cur].clip > 0) p.reloading = 0;
@@ -359,7 +365,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     if (p.pw && now >= p.ultAt && now > a.react && R() < .22) { const q = a.target, d = q ? Math.hypot(q.x - p.x, q.z - p.z) : 99, w = p.pw; if ((w.chain && d < 18) || (w.leap && d > 2.5 && d < 9.5) || (w.ring && d < w.ring * .85) || (w.blink && ((q && p.hp < 45) || (!q && a.path && a.path.length > 25 && R() < .1)))) p.cmd.ult = true; }
     // grenades
     if (a.nade && now > a.nade && a.lost && !a.target) {
-      a.nade = 0; const d = Math.hypot(a.lost.x - p.x, a.lost.z - p.z), k = ['he', 'flash', 'smoke'].find(k => p.nade[k] && (k !== 'smoke' || d > 10)); if (k && d > 7 && d < 28) a.throwing = { k, x: a.lost.x, z: a.lost.z, d, t: now + .75 };
+      a.nade = 0; const d = Math.hypot(a.lost.x - p.x, a.lost.z - p.z), k = ['he', 'flash', 'smoke'].find(k => p.nade[k] && (k !== 'smoke' || d > 10)); const f = [(a.lost.x - p.x) / d, .12, (a.lost.z - p.z) / d], w = d > 7 && M.ray(p.x, eye(p), p.z, ...f, 12); if (k && d > 7 && d < 34 && (!w || w.t > 9)) a.throwing = { k, x: a.lost.x, z: a.lost.z, d, t: now + .75 };
     }
     // un Humain se téléporte sur un perchoir ou à l'étage, y reste un moment, puis redescend
     if (p.pw?.blink && M.etage && !a.target && !a.hop && now >= p.ultAt && now > (a.perch || 0) && now > S.live0 + 6 && S.bomb?.state !== 'planted' && S.bomb?.carrier !== p && !p.act && R() < .12) {
@@ -392,7 +398,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     if (S.phase === 'freeze') return;
     const inv = p.inv[p.cur], w = arm(p); let tyaw = p.yaw, tp = 0, mx = 0, mz = 0, rate = skill.turn * D, k = skill.track;
     if (a.throwing && !a.target) {
-      const t = a.throwing; if (p.cur !== t.k) c.sel = t.k; tyaw = Math.atan2(-(t.x - p.x), -(t.z - p.z)); tp = clamp(.05 + t.d * .012, 0, .45); turn(p, tyaw, tp, rate, 9, dt); if (now > t.t) { c.fire = p.cur === t.k && !p.held; if (now > t.t + .5) a.throwing = null; } return;
+      const t = a.throwing; if (now <= t.t && p.cur !== t.k) c.sel = t.k; tyaw = Math.atan2(-(t.x - p.x), -(t.z - p.z)); const soft = t.d < 14; tp = soft ? clamp((t.d - 8) * .1, -.2, .5) : clamp((t.d - 22) * .03 - .04, -.28, .3); turn(p, tyaw, tp, rate, 9, dt); if (now > t.t) { const on = p.cur === t.k && now < t.t + .15; c.fire = on && !soft; c.alt = on && soft; if (now > t.t + .3) a.throwing = null; } return;
     }
     if (a.hop) {
       const h = a.hop; if (a.target || now > h.t || p.act) a.hop = null; else {
@@ -488,7 +494,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     const dt = TICK; S.time += dt;
     if (client) { const p = S.you; if (p?.alive) step(p, dt); else if (p) { p.px = p.x; p.py = p.y; p.pz = p.z; } return; }
     if (online) { hist.push({ t: S.time - dt, P: S.players.map(p => [p.x, p.y, p.z, p.crouch, p.yaw]) }); if (hist.length > 30) hist.shift(); }
-    if (S.phase === 'freeze' && S.time >= S.until) { S.phase = 'live'; S.live0 = S.time; S.until = S.time + (S.mode === 'melee' ? 600 : RULES.live); emit('live'); }
+    if (S.phase === 'freeze' && S.time >= S.until) { S.phase = 'live'; S.live0 = S.time; S.until = S.time + (S.mode === 'melee' ? (target > 60 ? 900 : 600) : RULES.live); emit('live'); }
     if (S.phase === 'over' && S.time >= S.until) { if (S.over) { if (!S.done) { S.done = true; emit('match', { win: S.over }); } return; } startRound(); }
     for (const p of S.players) { if (!p.alive) { p.px = p.x; p.py = p.y; p.pz = p.z; if (p.revive && S.time >= p.revive && S.phase === 'live') revive(p); if (p.queue) obey(p, dt); continue; } if (p.queue) { obey(p, dt); continue; } if (p.ai) drive(p, dt); step(p, dt); }
     // filet de sécurité : quelqu'un hors de la carte revient à son départ
