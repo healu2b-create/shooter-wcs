@@ -463,7 +463,8 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
   /* ---------- en ligne ---------- */
   // côté serveur : les commandes arrivent numérotées, une par pas de jeu ; on rattrape doucement un paquet en retard
   function obey(p, dt) {
-    const Q = p.queue; let n = Q.length > 12 ? 3 : Q.length > 5 ? 2 : 1; p.px = p.x; p.py = p.y; p.pz = p.z;
+    const Q = p.queue; p.credit = Math.min(24, (p.credit ?? 24) + 1.02); let n = Math.min(p.credit | 0, Q.length > 12 ? 3 : Q.length > 5 ? 2 : 1); p.credit -= Math.min(n, Q.length); p.px = p.x;      // une commande par pas de jeu, plus un petit rattrapage après une coupure : impossible d'aller plus vite que les autres
+    p.py = p.y; p.pz = p.z;
     if (!Q.length) { p.starve = (p.starve || 0) + 1; if (p.starve > 20 && p.alive) { Object.assign(p.cmd, { f: 0, s: 0, fire: false, alt: false, jump: false, use: false }); step(p, dt); } return; }
     p.starve = 0;
     while (n-- && Q.length) { const c = Q.shift(); p.ack = c.n; p.seen = c.seen; if (!p.alive) continue; p.yaw = c.yaw; p.pitch = c.pitch; Object.assign(p.cmd, c.cmd); step(p, dt); }
