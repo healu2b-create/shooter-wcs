@@ -113,7 +113,9 @@ function create(W, H, def) {
       p.y = oy; b = blocked(p.x, p.y, p.z, p.h);
     }
     let n = 0;
-    while (b && n++ < 4) { p[k] = d > 0 ? b[k + '0'] - RAD : b[k + '1'] + RAD; b = blocked(p.x, p.y, p.z, p.h); }
+    while (b && n++ < 4) {      // sortir par le côté le plus proche, jamais à travers le mur
+      const lo = b[k + '0'] - RAD, hi = b[k + '1'] + RAD, to = p[k] - lo < hi - p[k] ? lo : hi; if (Math.abs(to - p[k]) > Math.abs(d) + .35) break; p[k] = to; b = blocked(p.x, p.y, p.z, p.h);
+    }
     p['v' + k] = 0;
   }
   function moveBody(p, dt) {

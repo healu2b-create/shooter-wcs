@@ -75,7 +75,9 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     if (!isNade(p.cur) && p.cur !== 'bombe') p.last = p.cur; p.cur = k; p.reloading = 0; p.scope = 0; p.shots = 0; p.next = S.time + (ARMS[k]?.draw ?? .45); p.act = null; emit('draw', { p });
   }
   const best = p => slotOf(p, 1) || slotOf(p, 2) || 'couteau';
-  function place(p, s) { p.x = p.px = s.x + (R() - .5) * .4; p.z = p.pz = s.z + (R() - .5) * .4; p.y = p.py = Math.max(0, M.floorAt(s.x, s.z, s.y || 0, 1.6) || 0); p.yaw = p.spawnYaw = s.yaw ?? R() * 6.28; p.pitch = 0; p.vx = p.vy = p.vz = 0; p.crouch = 0; p.h = 1.8; p.ground = true; }
+  function place(p, s) {      // léger décalage au hasard, mais jamais dans un mur
+    const y = Math.max(0, M.floorAt(s.x, s.z, s.y || 0, 1.6) || 0); let x = s.x, z = s.z; for (let i = 0; i < 6; i++) { const a = s.x + (R() - .5) * .4, b = s.z + (R() - .5) * .4; if (!M.blocked(a, y + .02, b, 1.78)) { x = a; z = b; break; } }
+    p.x = p.px = x; p.z = p.pz = z; p.y = p.py = y; p.yaw = p.spawnYaw = s.yaw ?? R() * 6.28; p.pitch = 0; p.vx = p.vy = p.vz = 0; p.crouch = 0; p.h = 1.8; p.ground = true; }
   function fresh(p, keep) {
     if (!keep) { p.inv = {}; give(p, 'couteau'); give(p, 'goeland'); p.armor = 0; p.kit = false; p.nade = { he: 0, flash: 0, smoke: 0 }; }
     for (const k in p.inv) if (ARMS[k].clip) { p.inv[k].clip = ARMS[k].clip; p.inv[k].res = ARMS[k].res; }
@@ -489,6 +491,8 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     if (S.phase === 'freeze' && S.time >= S.until) { S.phase = 'live'; S.live0 = S.time; S.until = S.time + (S.mode === 'melee' ? 600 : RULES.live); emit('live'); }
     if (S.phase === 'over' && S.time >= S.until) { if (S.over) { if (!S.done) { S.done = true; emit('match', { win: S.over }); } return; } startRound(); }
     for (const p of S.players) { if (!p.alive) { p.px = p.x; p.py = p.y; p.pz = p.z; if (p.revive && S.time >= p.revive && S.phase === 'live') revive(p); if (p.queue) obey(p, dt); continue; } if (p.queue) { obey(p, dt); continue; } if (p.ai) drive(p, dt); step(p, dt); }
+    // filet de sécurité : quelqu'un hors de la carte revient à son départ
+    for (const p of S.players) if (p.alive && !client && !(p.y > -3 && Math.abs(p.x) < M.W && Math.abs(p.z) < M.H)) { place(p, M.spawns[p.team][p.id % 5]); if (p.ai) p.ai.path = null; S.hors = (S.hors || 0) + 1; }
     for (let i = 0; i < S.players.length; i++) for (let j = i + 1; j < S.players.length; j++) { const a = S.players[i], b = S.players[j]; if (!a.alive || !b.alive || Math.abs(a.y - b.y) > 1.5) continue; const dx = a.x - b.x, dz = a.z - b.z, d = Math.hypot(dx, dz); if (d < .6 && d > .001 && S.phase !== 'freeze') { const f = (.6 - d) * 9 / d; a.vx += dx * f * dt * 8; a.vz += dz * f * dt * 8; b.vx -= dx * f * dt * 8; b.vz -= dz * f * dt * 8; } }
     stepNades(dt);
     const b = S.bomb; if (b?.state === 'carried') { b.x = b.carrier.x; b.y = b.carrier.y; b.z = b.carrier.z; }
