@@ -52,6 +52,7 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer}
 html:not(.serveur) :is(.ligne,.serv){display:none!important}.accueil[data-avec=ligne] .solo,.accueil[data-avec=bots] .ligne,.accueil.invite .hote,.accueil:not(.invite) .invit{display:none}
 @media(min-width:761px){.serveur .accueil h1{font-size:clamp(50px,9.5cqh,92px)}.serveur .accueil{gap:clamp(8px,1.7cqh,18px)}}
 #camp{background:var(--sel)}
+.modes div{flex-wrap:wrap}.modes label:first-child{flex:1 0 100%}.modes label:first-child span{border-radius:6px 6px 0 0;min-height:62px;font-size:14px;align-content:center;gap:2px}.modes b{font:800 25px/1 var(--titre)}.modes label:nth-child(2) span{border-radius:0 0 0 6px}.modes label:last-child span{border-radius:0 0 6px 0}
 .invit{font-weight:700;font-size:17px}.pseudo{display:grid;gap:6px;font-weight:700;font-size:15px}.pseudo input{min-height:46px;border:0;border-radius:6px;background:var(--sel);padding:4px 12px;font-size:17px;font-weight:600}
 .second{border:0;border-radius:6px;background:var(--nuit);color:var(--sel);font-weight:700;min-height:48px}.second:hover{background:var(--lagon)}
 .accueil small{font-size:14px;line-height:1.4}
@@ -61,11 +62,11 @@ html:not(.serveur) :is(.ligne,.serv){display:none!important}.accueil[data-avec=l
 <section class="stage" id="jeu" aria-label="Le jeu">
   <form class="accueil" id="accueil">
     <h1>Shooter WCS</h1>
-    <p>Cinq contre cinq dans un village de sauniers. Pose la charge ou empêche-les de le faire, une manche après l'autre.</p>
+    <p>Cinq contre cinq. Choisis ta race, monte ses pouvoirs à chaque élimination et prends le village à l'autre camp.</p>
     <p class="ligne invit" id="invit"></p>
     <fieldset class="choix serv"><legend>Partie</legend><div><label><input type="radio" name="avec" value="ligne" id="a1" checked><span>En ligne</span></label><label><input type="radio" name="avec" value="bots" id="a2"><span>Contre des bots</span></label></div></fieldset>
     <label class="ligne pseudo">Ton pseudo<input id="nom" name="nom" maxlength="16" autocomplete="nickname" spellcheck="false"></label>
-    <fieldset class="choix hote"><legend>Mode</legend><div><label><input type="radio" name="mode" value="charge" id="m1" checked><span>Pose de charge</span></label><label><input type="radio" name="mode" value="melee" id="m2"><span>Mêlée</span></label><label><input type="radio" name="mode" value="races" id="m3"><span>Guerre des races</span></label></div></fieldset>
+    <fieldset class="choix hote modes"><legend>Mode</legend><div><label><input type="radio" name="mode" value="races" id="m3" checked><span><b>Guerre des races</b>Quatre races, leurs pouvoirs, 25 niveaux</span></label><label><input type="radio" name="mode" value="charge" id="m1"><span>Pose de charge</span></label><label><input type="radio" name="mode" value="melee" id="m2"><span>Mêlée</span></label></div></fieldset>
     <fieldset class="choix solo"><legend>Camp</legend><div><label><input type="radio" name="team" value="garde" id="t1" checked><span>La Garde défend</span></label><label><input type="radio" name="team" value="contre" id="t2"><span>La Contrebande attaque</span></label></div></fieldset>
     <fieldset class="choix solo"><legend>Niveau des bots</legend><div><label><input type="radio" name="level" value="facile" id="l1"><span>Facile</span></label><label><input type="radio" name="level" value="normal" id="l2" checked><span>Normal</span></label><label><input type="radio" name="level" value="difficile" id="l3"><span>Difficile</span></label><label><input type="radio" name="level" value="expert" id="l4"><span>Expert</span></label></div></fieldset>
     <button class="jouer" id="go" disabled><i id="barre"></i><span id="golab">Préparation du village</span></button>

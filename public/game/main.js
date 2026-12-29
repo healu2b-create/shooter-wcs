@@ -279,7 +279,7 @@ function leave() { stage.classList.remove('joue'); $('accueil').hidden = false; 
 
 /* ---------- parties ---------- */
 function cleanup() { for (const b of bodies.values()) scene.remove(b.g); bodies.clear(); for (const m of [...drops.values(), ...flying.values()]) scene.remove(m); drops.clear(); flying.clear(); fx.clear(); feed.length = radio.length = 0; dmgs = []; sang = noise = 0; sacKey = ''; txt = {}; if (held) { vm.remove(held.g); held = null; } }
-function attract() { cleanup(); playing = false; montrer('salins'); S = createSim({ human: false, level: 'normal', target: 99, seed: 11 + (Math.random() * 1e6 | 0) }); for (let i = 0; i < 64 * 9; i++) { S.tick(); } S.events.length = 0; }
+function attract() { cleanup(); playing = false; montrer('halle'); S = createSim({ human: false, level: 'normal', target: 99, races: { xp: xpFor(12) }, seed: 11 + (Math.random() * 1e6 | 0) }); for (let i = 0; i < 64 * 9; i++) { S.tick(); } S.events.length = 0; }
 let conf = null, choosing = false, pick = opt.race, base = 'charge';
 /* ---------- choix de la race ---------- */
 const startLevel = () => document.querySelector('input[name=niv]:checked').value;
@@ -340,7 +340,8 @@ function lancer(creer) {
 function quit() { if (net) { const n = net; net = null; n.leave(); } stage.classList.remove('enligne'); playing = false; ended = false; document.exitPointerLock?.(); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); A.pause(true); choosing = false; for (const i of ['hud', 'tableau', 'pause', 'achat', 'races', 'attente']) $(i).hidden = true; $('tactile').hidden = true; leave(); attract(); size(); if (serveur) { accueil(); refreshEtat(); } }
 function endMatch(win) { ended = true; const y = S.you; if (!net) document.exitPointerLock?.(); $('tsuite').hidden = !net; $('ttitre').textContent = win === y.team ? 'Victoire' : 'Défaite'; $('tscore').textContent = `${S.score.garde} à ${S.score.contre}`; board($('tcorps'), true); $('tfin').hidden = !!net; $('tableau').hidden = false; if (!net) $('rejouer').focus(); }
 async function full() { if (touch) { await landscape(); reorient(); return; } try { await stage.requestFullscreen({ navigationUI: 'hide' }); } catch { /* refusé : on joue dans la page */ } }
-$('accueil').addEventListener('submit', async e => { e.preventDefault(); if (serveur && opt.avec === 'ligne') { lancer(false); return; } const f = new FormData(e.target); const o = { mode: f.get('mode'), team: f.get('team'), level: f.get('level') }; if (o.mode === 'races') { pending = o; A.wake(); if (touch) { enter(); full(); } openRaces(false); return; } start(o); await full(); grab(); });
+$('accueil').addEventListener('submit', async e => { e.preventDefault(); if (serveur && opt.avec === 'ligne') { lancer(false); return; } const f = new FormData(e.target); const o = { mode: f.get('mode'), team: f.get('team'), level: f.get('level') }; if (o.mode === 'races') { pending = o; A.wake(); if (touch) { enter(); full(); } openRaces(false); return; } if (!mondes.salins) { enter(); full(); attente('Préparation de la carte'); try { await charger('salins'); } catch { attente(''); leave(); $('note').textContent = 'La carte n\'a pas pu être préparée. Recharge la page.'; return; } } start(o); await full(); grab(); });
+for (const i of ['m1', 'm2']) $(i).addEventListener('change', () => { charger('salins').catch(() => {}); });      // la carte des modes classiques se prépare dès qu'on les choisit
 $('rejouer').onclick = () => { if (conf.races) { conf.races.race = S.prog.race; if (conf.races.keep) conf.races.xp = store[S.prog.race] || 0; } start(conf); grab(); }; $('retour').onclick = quit; $('quitter').onclick = quit; $('changer').onclick = () => { $('pause').hidden = true; paused = false; if (!net) A.pause(false); openRaces(true); }; $('reprendre').onclick = () => pause(false); $('plein').onclick = () => document.fullscreenElement ? document.exitFullscreen() : full();
 const vfov = h => 2 * Math.atan(Math.tan(h * Math.PI / 360) * .75) * 180 / Math.PI;   // réglage 4:3 comme sur les anciens FPS
 const lab = () => { $('vtsens').textContent = Math.round(opt.tsens * 100) + ' %'; $('vsens').textContent = (+opt.sens).toFixed(2).replace('.', ','); $('vfov').textContent = opt.fov + '°'; $('vvol').textContent = Math.round(opt.vol * 100) + ' %'; $('vrecul').textContent = opt.recul ? Math.round(opt.recul * 100) + ' %' : 'aucun'; };
@@ -349,7 +350,7 @@ for (const k of ['sens', 'tsens', 'fov', 'vol', 'recul', 'visee', 'assiste', 'au
 /* ---------- caméra ---------- */
 // accueil : une suite de plans fixes ou lents, entrecoupés de plans qui suivent un bot
 const v1 = new T.Vector3(), v2 = new T.Vector3(), mm = new T.Matrix4();
-const SHOTS = [[35.4, 5.4, 3, 34, 5, 0, 27, 2, -18], 'garde', [34.6, 3.1, 14.5, 34.2, 2.7, 10.5, 19, -.5, 6], [-1, 2.3, 15, -2.4, 2.3, 10, 1, 1.7, -4], [33, 3.2, 21, 33, 2.8, 15, 33.4, 1.6, 0], 'contre', [-15.2, 3.2, -6.2, -17.5, 3, -7.6, -31, 1.6, -17]]; let shot = 0, shotT = 0, star = null;
+const SHOTS = [[-14, 7.5, 16, -11, 6.9, 13, 0, 2, -4], 'garde', [6, 6.5, -14, 3, 6.1, -14, -14, 2, 0], 'contre', [20, 9, -20, 17, 8.2, -17, 0, 2, 0]]; let shot = 0, shotT = 0, star = null;
 function attractCam(dt) {
   shotT += dt / 8; const q = SHOTS[shot % SHOTS.length], follow = typeof q === 'string';
   if (follow && (!star || !star.alive || star.team !== q)) star = S.alive(q)[(Math.random() * 5) | 0] || null;
@@ -404,7 +405,7 @@ $('go').addEventListener('pointerdown', e => { const t = e.pointerType !== 'mous
 let manual = false;
 (async () => {
   const bar = k => { $('barre').style.width = k * 100 + '%'; }; bar(.1); try { await Promise.race([document.fonts.load('800 40px "Big Shoulders Stencil"'), new Promise(r => setTimeout(r, 1500))]); } catch { /* police de secours */ }
-await charger('salins', bar); montrer('salins'); icons(); pageArms(); pageRaces(); attract(); bar(1);
+await charger('halle', bar); montrer('halle'); icons(); pageArms(); pageRaces(); attract(); bar(1);
   R.compile(scene, cam); $('go').disabled = false; $('golab').textContent = 'Jouer'; accueil();
   last = performance.now(); requestAnimationFrame(loop);
 })().catch(e => { $('golab').textContent = 'Chargement impossible'; $('note').textContent = 'Le village n\'a pas pu être préparé. Recharge la page pour réessayer.'; console.error(e); });
