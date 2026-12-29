@@ -1,7 +1,7 @@
 // Règles du jeu, sans aucun affichage : joueurs, armes, bots, manches.
 // Le joueur humain et les bots passent par les mêmes commandes (cmd), donc un mode en ligne pourra s'y brancher.
 import { getMap, mapFor, rng, GRAV } from './map.js';
-import { RACES, powers, level as levelFor, xpFor, GAIN } from './races.js';
+import { RACES, STATS, powers, brider, plafond, palier, MODES, VIE, GAIN, xpFor } from './races.js';
 const HEAD = 2.6;      // une balle dans la tête fait 2,6 fois les dégâts
 const D = Math.PI / 180, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const wrap = a => { a = (a + Math.PI) % (2 * Math.PI); return (a < 0 ? a + 2 * Math.PI : a) - Math.PI; };
@@ -53,12 +53,12 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
   let id = 0;
   const mk = (team, human) => ({
     id: id++, team, human, name: '', x: 0, y: 0, z: 0, px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, h: 1.8, ground: true, crouch: 0, pcrouch: 0, stepUp: 0,
-    hp: 100, armor: 0, kit: false, money: 800, inv: {}, nade: { he: 0, flash: 0, smoke: 0 }, cur: 'goeland', last: 'couteau', ads: 0, next: 0, reloading: 0, shots: 0, punchP: 0, punchY: 0, scope: 0, held: false,
+    hp: 100, hpMax: 100, armor: 0, kit: false, money: 800, inv: {}, nade: { he: 0, flash: 0, smoke: 0 }, cur: 'goeland', last: 'couteau', ads: 0, next: 0, reloading: 0, shots: 0, punchP: 0, punchY: 0, scope: 0, held: false,
     kills: 0, deaths: 0, alive: true, flash: 0, flashMax: 0, act: null, cmd: { f: 0, s: 0 }, stepDist: 0, damage: 0, ai: null, slow: 0, spotted: 0, respawn: 0,
   });
   for (const t of ['garde', 'contre']) for (let i = 0; i < 5; i++) S.players.push(mk(t, human && !online && !client && t === team && i === 0));
   const you = S.players.find(p => p.human) || null; S.you = you; S.recoil = 1; S.races = !!races;
-  const RK = Object.keys(RACES), newProg = o => ({ race: Object.hasOwn(RACES, o.race || '') ? o.race : 'humains', xp: o.xp ?? 0, next: null, store: o.store || null }); if (you && races) you.prog = newProg(races);
+  const RK = Object.keys(RACES), newProg = o => ({ race: Object.hasOwn(RACES, o.race || '') ? o.race : 'humains', xp: o.xp ?? 0, next: null, store: o.store || null, dons: o.dons || {} }); if (you && races) you.prog = newProg(races);
   Object.defineProperty(S, 'prog', { get: () => S.you?.prog || null });
   const humans = () => S.players.filter(p => p.human);
   const label = () => { for (const t of ['garde', 'contre']) { let n = 0; for (const p of S.players) if (p.team === t) if (p.human) p.name ||= name; else p.name ||= NAMES[t].find(x => !S.players.some(q => q.team === t && q.name === x)) || NAMES[t][n++]; } };
@@ -86,7 +86,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     p.nade.he = Math.max(1, p.nade.he); p.cook = p.nadeT = 0; p.combat = S.time;      // tout le monde part avec une grenade
     for (const k in p.inv) if (ARMS[k].clip) { p.inv[k].clip = ARMS[k].clip; p.inv[k].res = ARMS[k].res; }
     Object.assign(p, { hp: 100, alive: true, reloading: 0, shots: 0, punchP: 0, punchY: 0, scope: 0, ads: 0, flash: 0, act: null, slow: 0, next: S.time + .4, spotted: 0, ultAt: S.time + (S.mode === 'melee' ? 2 : 8), cmd: { f: 0, s: 0 }, damage: 0, recu: {} });
-    dress(p); p.cur = best(p); p.ai = p.human || client ? null : newAi(p);
+    dress(p); p.hp = p.hpMax; p.cur = best(p); p.ai = p.human || client ? null : newAi(p);
   }
   const newAi = p => ({ path: null, pi: 0, goal: null, target: null, react: 0, seen: null, think: R() * .1, errP: 0, errY: 0, burst: 0, rest: 0, strafe: 0, strafeT: 0, stuck: 0, sx: p.x, sz: p.z, st: 0, look: null, role: null, wait: 0, seed: (R() * 1e6) | 0, nade: 0 });
 
@@ -97,17 +97,20 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
   S.restes = []; const reste = p => S.restes.filter(c => c.by === p && c.t > S.time);
   S.reste = reste;
   S.passif = p => { const w = p.pw; return !w || !p.alive ? 0 : w.cache ? clamp((S.time - p.still) / w.cache, 0, 1) : w.refill ? (p.nade.he >= stock(p) ? 1 : p.nadeT ? clamp(1 - (p.nadeT - S.time) / w.refill, 0, 1) : 0) : 0; };
-  function setRace(p, race, lvl, sup) { p.race = race; p.lvl = lvl; p.sup = sup; p.pw = powers(race, lvl, sup); }
+  const cran = races?.palier || null, niveau = xp => brider(xp, cran); S.palier = cran; S.niveau = niveau;      // mode par niveau (contre des bots) ; en ligne, aucun
+  function setRace(p, race, l, dons) { p.race = race; p.lvl = l.lvl; p.sup = l.sup; p.pal = l.pal; p.pw = powers(race, l.lvl, l.sup, l, dons); const m = VIE[l.pal]; if (p.alive && m > p.hpMax) p.hp += m - p.hpMax; p.hpMax = m; p.hp = Math.min(p.hp, m); }
+  const fiche = (lvl, me, n) => lvl > 25 ? { lvl, sup: true, pal: me.pal === 4 && n === 2 ? 4 : palier(lvl), part: 0 } : { lvl, sup: me.sup && n === 2, pal: 0, part: 0 };
   function dress(p) {      // au début d'une manche ou d'une vie
     if (!races) { p.pw = null; return; }
-    if (p.human) { const g = p.prog; if (g.next) { g.race = g.next; g.next = null; if (g.store) g.xp = g.store[g.race] || 0; } const me = levelFor(g.xp); setRace(p, g.race, me.lvl, me.sup); }
+    if (p.human) { const g = p.prog; if (g.next) { g.race = g.next; g.next = null; if (g.store) g.xp = g.store[g.race] || 0; } setRace(p, g.race, niveau(g.xp), g.dons[g.race]); }
     else {      // les bots suivent le niveau moyen des joueurs présents
-      const l = humans(), xp = l.length ? l.reduce((n, q) => n + (q.prog?.xp || 0), 0) / l.length : races.xp || 0, me = levelFor(xp), n = S.players.filter(q => q.team === p.team).indexOf(p);
-      setRace(p, you || online ? RK[(n + S.round * (p.team === 'garde' ? 1 : 3) + (p.team === 'garde' ? 0 : 2)) % 4] : RK[(R() * 4) | 0], clamp(me.lvl + Math.round(R() * 5 - 3), 1, 25), me.sup && n === 2);
+      const l = humans(), xp = l.length ? l.reduce((n, q) => n + (q.prog?.xp || 0), 0) / l.length : races.xp || 0, me = niveau(xp), n = S.players.filter(q => q.team === p.team).indexOf(p);
+      setRace(p, you || online ? RK[(n + S.round * (p.team === 'garde' ? 1 : 3) + (p.team === 'garde' ? 0 : 2)) % 4] : RK[(R() * 4) | 0], fiche(clamp(me.lvl + Math.round(R() * 5 - 3), cran ? MODES[cran].de : 1, cran ? MODES[cran].a : 25), me, n), null);
+      if (p.sup && p.lvl > 25) { const t = Object.keys(STATS[p.race]).sort(() => R() - .5); setRace(p, p.race, { lvl: p.lvl, sup: true, pal: p.pal, part: 0 }, t); }
     }
     p.chill = p.gelSafe = p.rooted = p.rootSafe = p.leap = 0; p.fire = null; reveal(p);
   }
-  function gain(p, n) { const g = p?.prog; if (!races || !p?.human || !g) return; const a = levelFor(g.xp); g.xp += n; if (g.store) g.store[g.race] = g.xp; const b = levelFor(g.xp); emit('xp', { p, n }); if (b.lvl > a.lvl || b.sup !== a.sup) { setRace(p, g.race, b.lvl, b.sup); emit('level', { p, lvl: b.lvl, sup: b.sup && !a.sup }); } }
+  function gain(p, n) { const g = p?.prog; if (!races || !p?.human || !g) return; const max = plafond(cran); if (g.xp >= max) return; const a = niveau(g.xp); n = Math.min(n, max - g.xp); g.xp += n; if (g.store) g.store[g.race] = g.xp; const b = niveau(g.xp), fin = !!cran && g.xp >= max; emit('xp', { p, n }); if (b.lvl > a.lvl || b.sup !== a.sup || b.pal > a.pal || fin) { setRace(p, g.race, b, g.dons[g.race]); emit('level', { p, lvl: b.lvl, sup: b.sup && !a.sup, pal: b.pal > a.pal ? b.pal : 0, fin }); } }
   S.pickRaceFor = (p, r) => { const g = p.prog; if (!Object.hasOwn(RACES, r) || !g) return; if (S.phase === 'freeze' && p.alive) { g.race = r; g.next = null; if (g.store) g.xp = g.store[r] || 0; dress(p); } else g.next = r; };
   S.pickRace = r => S.pickRaceFor(S.you, r);
   S.forceXp = xp => { S.prog.xp = xp; if (S.you.alive) dress(S.you); };
@@ -121,7 +124,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     if (w.frost && q.alive && S.time >= q.gelSafe && R() < w.frost.c * odds) { q.chill = S.time + GEL.fige + GEL.lent; q.gelSafe = q.chill + GEL.repit; emit('proc', { p: q, by, kind: 'frost' }); }
     if (w.burn && R() < w.burn.c * odds) burn(q, by, w.burn.d); if (w.root && R() < w.root.c * odds) root(q, by, w.root.t); heal(by, got);
   }
-  function heal(p, got) { const w = p.pw; if (!w?.steal || !p.alive || p.hp >= 100) return; const n = Math.min(100 - p.hp, got * w.steal); p.hp += n; if (n >= 1) emit('proc', { p, by: p, kind: 'heal', n: Math.round(n) }); }
+  function heal(p, got) { const w = p.pw; if (!w?.steal || !p.alive || p.hp >= p.hpMax) return; const n = Math.min(p.hpMax - p.hp, got * w.steal); p.hp += n; if (n >= 1) emit('proc', { p, by: p, kind: 'heal', n: Math.round(n) }); }
   function ult(p) {
     const w = p.pw; if (!w || !p.alive || S.phase !== 'live' || S.time < p.ultAt || p.act) return false; if (p.rooted > S.time && (w.blink || w.leap)) { if (p.human) emit('noult', { p }); return false; } const f = dir(p.yaw, p.pitch), e = eye(p); let done = false;
     if (w.blink) {
@@ -141,7 +144,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
   S.stock = stock;
   function raceStep(p) {
     if (p.pw.cache) { if (S.phase !== 'live' || p.act || !p.ground || p.cmd.f || p.cmd.s || Math.hypot(p.vx, p.vz) > .4) reveal(p); else p.cloak = S.time - p.still >= p.pw.cache; }
-    if (p.pw.eat && p.hp <= 99 && S.restes.length) { const c = reste(p).find(c => Math.hypot(c.x - p.x, c.z - p.z) < 1.4 && Math.abs(c.y - p.y) < 1.2); if (c) { S.restes.splice(S.restes.indexOf(c), 1); const n = Math.max(1, (100 - p.hp) * p.pw.eat); p.hp = Math.min(100, p.hp + n); emit('proc', { p, by: p, kind: 'mange', n: Math.round(n) }); } }
+    if (p.pw.eat && p.hp <= p.hpMax - 1 && S.restes.length) { const c = reste(p).find(c => Math.hypot(c.x - p.x, c.z - p.z) < 1.4 && Math.abs(c.y - p.y) < 1.2); if (c) { S.restes.splice(S.restes.indexOf(c), 1); const n = Math.max(1, (p.hpMax - p.hp) * p.pw.eat); p.hp = Math.min(p.hpMax, p.hp + n); emit('proc', { p, by: p, kind: 'mange', n: Math.round(n) }); } }
     if (p.pw.refill && S.phase === 'live') { if (p.nade.he >= stock(p)) p.nadeT = 0; else if (!p.nadeT) p.nadeT = S.time + p.pw.refill; else if (S.time >= p.nadeT) { p.nade.he++; p.nadeT = 0; } }
     if (p.fire && S.time >= p.fire.next) { const f = p.fire; f.next += .5; if (--f.n <= 0) p.fire = null; hurt(p, f.d, f.by, 'feu', false); if (!p.alive) return; }
     if (p.leap > S.time) { for (const q of enemies(p)) if (Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 1.5) { p.leap = 0; p.vx *= .2; p.vz *= .2; const got = hurt(q, p.pw.leap, p, 'bond', false); if (got) { const n = Math.min(100 - p.hp, got); p.hp += n; emit('proc', { p: q, by: p, kind: 'crit', n: got }); } break; } } else if (p.ground) p.leap = 0;
@@ -519,7 +522,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     if (S.phase === 'over' && S.time >= S.until) { if (S.over) { if (!S.done) { S.done = true; emit('match', { win: S.over }); } return; } startRound(); }
     for (const p of S.players) { if (!p.alive) { p.px = p.x; p.py = p.y; p.pz = p.z; if (p.revive && S.time >= p.revive && S.phase === 'live') revive(p); if (p.queue) obey(p, dt); continue; } if (p.queue) { obey(p, dt); continue; } if (p.ai) drive(p, dt); step(p, dt); }
     // hors combat : la vie remonte doucement
-    if (S.phase === 'live') for (const p of S.players) if (p.alive && p.hp < 100 && S.time - p.combat > REGEN.wait) p.hp = Math.min(100, p.hp + REGEN.rate * dt);
+    if (S.phase === 'live') for (const p of S.players) if (p.alive && p.hp < p.hpMax && S.time - p.combat > REGEN.wait) p.hp = Math.min(p.hpMax, p.hp + REGEN.rate * dt);
     // filet de sécurité : quelqu'un hors de la carte revient à son départ
     for (const p of S.players) if (p.alive && !client && !(p.y > -3 && Math.abs(p.x) < M.W && Math.abs(p.z) < M.H)) { place(p, M.spawns[p.team][p.id % 5]); if (p.ai) p.ai.path = null; S.hors = (S.hors || 0) + 1; }
     for (let i = 0; i < S.players.length; i++) for (let j = i + 1; j < S.players.length; j++) { const a = S.players[i], b = S.players[j]; if (!a.alive || !b.alive || Math.abs(a.y - b.y) > 1.5) continue; const dx = a.x - b.x, dz = a.z - b.z, d = Math.hypot(dx, dz); if (d < .6 && d > .001 && S.phase !== 'freeze') { const f = (.6 - d) * 9 / d; a.vx += dx * f * dt * 8; a.vz += dz * f * dt * 8; b.vx -= dx * f * dt * 8; b.vz -= dz * f * dt * 8; } }
