@@ -8,9 +8,9 @@ export const VIE = [100, 106, 112, 118, 125];                     // vie maximum
 /* niveau complet d'après l'expérience : lvl 1 à 100, sup (forme suprême), pal (palier 0 à 4), part (avancée vers la suite) */
 export function level(xp) {
   let l = 1, left = xp; while (l < MAX && left >= need(l)) { left -= need(l); l++; }
-  if (l < MAX) return { lvl: l, sup: false, pal: 0, part: left / need(l) }; if (left < SUPREME_XP) return { lvl: l, sup: false, pal: 0, part: left / SUPREME_XP };
+  if (l < MAX) return { lvl: l, sup: false, pal: 0, part: left / need(l), reste: need(l) - left }; if (left < SUPREME_XP) return { lvl: l, sup: false, pal: 0, part: left / SUPREME_XP, reste: SUPREME_XP - left };
   left -= SUPREME_XP; while (l < TOP && left >= need(l)) { left -= need(l); l++; }
-  const fin = l === TOP && left >= FINAL_XP; return { lvl: l, sup: true, pal: fin ? 4 : palier(l), part: l < TOP ? left / need(l) : fin ? 1 : left / FINAL_XP };
+  const fin = l === TOP && left >= FINAL_XP; return { lvl: l, sup: true, pal: fin ? 4 : palier(l), part: l < TOP ? left / need(l) : fin ? 1 : left / FINAL_XP, reste: l < TOP ? need(l) - left : fin ? 0 : FINAL_XP - left };
 }
 export const palier = l => l >= 100 ? 3 : l >= 75 ? 2 : l >= 50 ? 1 : 0;
 export const xpFor = (l, sup, fin) => fin ? FIN : l > MAX ? SUP + cumul(MAX, l) : sup ? SUP : cumul(1, l);
