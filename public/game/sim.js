@@ -18,7 +18,7 @@ export const ARMS = {
   bernache: { name: 'Bernache', cat: 'fusil à pompe', slot: 1, price: 1700, dmg: 11, pellets: 9, clip: 7, res: 32, rate: .88, range: .45, spread: 2.6, move: .8, kick: 2.6, sway: 0.3, max: 4.5, reload: 2.9, speed: .92, ads: 0.86, draw: .6, pen: .55, reward: 900, info: 'Imbattable au coin d\'un tunnel, inutile de loin.' },
   fregate: { name: 'Frégate M', cat: 'fusil d\'assaut', slot: 1, price: 2900, dmg: 19, clip: 30, res: 90, rate: .09, auto: true, range: .97, spread: .28, move: 4.2, kick: 0.48, sway: 0.25, max: 2.8, reload: 3, speed: .9, ads: 0.7, draw: .7, pen: .77, reward: 300, info: 'Presque pas de recul, tir précis.' },
   albatros: { name: 'Albatros 7', cat: 'fusil d\'assaut', slot: 1, price: 2700, dmg: 20, clip: 30, res: 90, rate: .1, auto: true, range: .98, spread: .32, move: 4.6, kick: 0.7, sway: 0.38, max: 4, reload: 2.5, speed: .88, ads: 0.74, draw: .7, pen: .78, reward: 300, info: 'Frappe plus fort, recul un peu plus marqué.' },
-  heron: { name: 'Héron', cat: 'fusil de précision', slot: 1, price: 4750, dmg: 85, clip: 5, res: 20, rate: 1.45, range: .99, spread: .03, noscope: 5, move: 5, kick: 1.6, sway: 0.15, max: 3, reload: 3.6, speed: .82, draw: .9, pen: .97, scope: [40, 14], reward: 100, info: 'Une balle en tête suffit, deux au torse. Lunette.' },
+  heron: { name: 'Héron', cat: 'fusil de précision', slot: 1, price: 4750, dmg: 85, clip: 5, res: 20, rate: 1.45, range: .99, spread: .03, noscope: 5, move: 5, kick: 1.6, sway: 0.15, max: 3, reload: 3.6, speed: .82, draw: .9, pen: .97, scope: 24, reward: 100, info: 'Une balle en tête suffit, deux au torse. Lunette tant que tu gardes la visée.' },
 };
 export const GEAR = {
   gilet: { name: 'Gilet et casque', price: 1000, info: 'Réduit les dégâts, protège la tête.' },
@@ -109,7 +109,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
   // un coup porté par une balle : critique avant, gel, feu, entrave et vol de vie après
   function strike(q, dmg, by, k, head, odds = 1) {
     const w = by.pw; let crit = false; if (w?.crit && R() < w.crit.c * odds) { dmg *= w.crit.m; crit = true; }
-    const got = hurt(q, dmg, by, k, head); if (!w || !got) return; if (crit) emit('proc', { p: q, by, kind: 'crit', n: got });
+    const got = hurt(q, dmg, by, k, head); if (!w || !got) return; if (crit) emit('proc', { p: q, by, kind: 'crit', n: got, tir: 1 });
     if (w.frost && q.alive && R() < w.frost.c * odds) { q.chill = S.time + w.frost.t; emit('proc', { p: q, by, kind: 'frost' }); }
     if (w.burn && R() < w.burn.c * odds) burn(q, by, w.burn.d); if (w.root && R() < w.root.c * odds) root(q, by, w.root.t); heal(by, got);
   }
@@ -273,11 +273,10 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     // recul : d'abord vers le haut, puis de gauche à droite, toujours pareil pour une arme donnée
     p.shots = Math.min(p.shots + 1, 40); const f = p.human ? S.recoil : 1, n = p.shots, up = f * w.kick * (n < 9 ? 1 : .35) * (p.crouch > .5 ? .8 : 1) * (1 - .25 * p.ads) * D, cap = w.max * D * Math.max(f, .01);
     p.punchP = Math.min(cap, p.punchP + up); p.punchY += f * w.sway * D * (n < 4 ? (R() - .5) * .8 : Math.sin(n * .42 + w.price) * 1.1 + (R() - .5) * .5); p.punchY = clamp(p.punchY, -cap * .6, cap * .6);
-    if (w.scope) { p.rescope = p.scope; p.scope = 0; }
   }
   const dir = (y, p) => { const c = Math.cos(p); return [-Math.sin(y) * c, Math.sin(p), -Math.cos(y) * c]; };
   S.dir = dir;
-  function startReload(p) { const w = arm(p), i = p.inv[p.cur]; if (!w?.clip || !i || p.reloading || i.clip >= w.clip || i.res <= 0) return; p.reloading = S.time + w.reload; p.scope = 0; p.rescope = 0; emit('reload', { p, t: w.reload }); }
+  function startReload(p) { const w = arm(p), i = p.inv[p.cur]; if (!w?.clip || !i || p.reloading || i.clip >= w.clip || i.res <= 0) return; p.reloading = S.time + w.reload; p.scope = 0; emit('reload', { p, t: w.reload }); }
   function throwNade(p, soft) {
     const k = p.cur; p.cook = 0; p.combat = S.time; p.nade[k]--; if (client) { emit('throw', { p, k }); p.cur = ''; select(p, best(p)); return; } const d = dir(p.yaw, p.pitch + (soft ? .05 : .16)), v = soft ? 9.2 : 21.5;
     S.nades.push({ id: ++uid, k, by: p, x: p.x + d[0] * .4, y: eye(p) - .05, z: p.z + d[2] * .4, vx: d[0] * v + p.vx * .8, vy: d[1] * v + Math.max(0, p.vy) * .5, vz: d[2] * v + p.vz * .8, t: S.time + (k === 'smoke' ? 1.9 : 1.6), n: 0 });
@@ -314,7 +313,8 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     glide(p, c, dt);
     // recul qui retombe
     const rec = S.time - p.next > .02 ? 12 : 3.4, k = Math.exp(-rec * dt); p.punchP *= k; p.punchY *= k; if (S.time > p.next + .22) p.shots = Math.max(0, p.shots - dt * 28);
-    if (p.rescope && S.time >= p.next) { if (w?.scope) p.scope = p.rescope; p.rescope = 0; }
+    // lunette : un seul grossissement, tant que la visée est maintenue
+    if (w?.scope) { const z = c.alt && !p.reloading && !busy ? 1 : 0; if (z !== p.scope) { p.scope = z; emit('scope', { p }); } }
     if (p.reloading && S.time >= p.reloading) { const i = p.inv[p.cur], n = Math.min(w.clip - i.clip, i.res); i.clip += n; i.res -= n; p.reloading = 0; p.shots = 0; }
     if (frozen) { p.held = c.fire; p.cook = 0; use(p, dt, false); return; }
     // grenade : la touche enfoncée la garde en main, la relâcher la lance
@@ -325,7 +325,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
       else if (p.cur !== 'bombe') {
         if (c.fire && (w.auto || !p.held || w.melee) && !p.reloading) fire(p, false);
         else if (c.fire && p.reloading && w.pellets && p.inv[p.cur].clip > 0) p.reloading = 0;
-        else if (c.alt && !p.altHeld) { if (w.melee) fire(p, true); else if (w.scope && !p.reloading) { p.scope = (p.scope + 1) % (w.scope.length + 1); emit('scope', { p }); } }
+        else if (c.alt && !p.altHeld && w.melee) fire(p, true);
       }
     }
     p.held = c.fire; p.altHeld = c.alt; use(p, dt, c.use || (p.cur === 'bombe' && c.fire));
@@ -421,7 +421,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
       tyaw = Math.atan2(-dx, -dz) + a.errY - p.punchY * .75; tp = Math.atan2(ty - eye(p), d) + a.errP - p.punchP * .75;
       turn(p, tyaw, tp, rate, 16, dt); const off = Math.hypot(wrap(Math.atan2(-dx, -dz) - p.yaw - p.punchY), Math.atan2(ty - eye(p), d) - p.pitch - p.punchP);
       const far = d > 14, sees = a.seen.t > now - .25;
-      if (w?.scope && !p.scope && !p.reloading && d > 7 && now >= p.next && !p.rescope) c.alt = !p.altHeld;
+      if (w?.scope && d > 7) c.alt = true;
       if (w?.ads && d > 15 && !p.reloading) c.alt = true;
       if (now > a.react && now > a.rest && sees && off < Math.max(.022, .34 / d) * (w?.pellets ? 2.4 : 1.5)) {
         if (!w.scope || p.scope || d < 7) { c.fire = w.auto ? true : !p.held; if (c.fire && now >= p.next) { a.burst++; const [m, n] = skill.burst, lim = far ? m + R() * (n - m) : 14; if (a.burst > lim && w.auto) { a.rest = now + .18 + R() * .25; a.burst = 0; } } }
@@ -435,7 +435,6 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     } else {
       if (inv && w?.clip && inv.clip < w.clip * .45 && inv.res > 0 && !p.reloading) c.reload = true;
       if (!p.reloading && p.cur !== best(p) && !a.use) c.sel = best(p);
-      if (p.scope && !(a.hold && !a.path)) c.alt = !p.altHeld;
       if (a.path) {
         const P = a.path; let far = a.pi; for (let j = Math.min(P.length - 1, a.pi + 9); j > a.pi; j--) if (M.walkLine(p.x, p.z, P[j].x, P[j].z, p.y, P[j].y)) { far = j; break; } a.pi = far; const n = P[a.pi]; let dx = n.x - p.x, dz = n.z - p.z, d = Math.hypot(dx, dz);
         if (d < .45) { if (a.pi >= P.length - 1) a.path = null; else a.pi++; }
@@ -444,7 +443,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
         // coincé ?
         if (now > a.st) { if (Math.hypot(p.x - a.sx, p.z - a.sz) < .35) { a.stuck++; if (a.stuck === 1) c.jump = true; else if (a.goal) { a.seed += 99; go(p, a.goal, 4); if (a.stuck > 4) { a.path = null; a.stuck = 0; } } } else a.stuck = 0; a.sx = p.x; a.sz = p.z; a.st = now + .6; }
         
-      } else if (a.hold) { tp = lift(p, a.hold); tyaw = Math.atan2(-(a.hold.x - p.x), -(a.hold.z - p.z)) + Math.sin(now * .7 + p.id * 2) * .28; if (w?.scope && !p.scope && !p.reloading && now > p.next) c.alt = !p.altHeld; }
+      } else if (a.hold) { tp = lift(p, a.hold); tyaw = Math.atan2(-(a.hold.x - p.x), -(a.hold.z - p.z)) + Math.sin(now * .7 + p.id * 2) * .28; if (w?.scope) c.alt = true; }
       else tyaw = p.yaw + Math.sin(now * .8 + p.id) * .02;
       if (a.look && a.look.t > now) { tyaw = Math.atan2(-(a.look.x - p.x), -(a.look.z - p.z)); tp = lift(p, a.look); }
       if (a.use) { c.use = true; mx = mz = 0; }
