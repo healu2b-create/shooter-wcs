@@ -109,7 +109,7 @@ html:not(.serveur) :is(.ligne,.serv){display:none!important}.accueil[data-avec=l
 #lieu small{font-size:.85em;margin-left:8px;opacity:.85;font-variant-numeric:tabular-nums}#lieu .lent{color:#ffc25a;opacity:1}#lieu .dur{color:#ff8a98;opacity:1}#nomvu{left:50%;top:calc(50% + 34px);transform:translateX(-50%);font-weight:700;color:var(--menthe)}.tab tr.bot td:first-child{opacity:.7}
 .rangee{display:flex;gap:10px;flex-wrap:wrap}
 .tab{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:15px}.tab th{text-align:right;font-weight:700;padding:5px 8px}.tab td{padding:5px 8px;text-align:right}.tab :is(th,td):first-child{text-align:left}.tab tr.e{background:var(--menthe)}.tab tbody.kb tr.e{background:var(--rose)}.tab tr.moi td{font-weight:800}.tab tr.mort td{opacity:.5}
-#race{left:50%;bottom:12px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:#0a2a32b8;border-radius:6px;padding:7px 10px;text-shadow:none}#race svg{width:34px;height:34px;color:var(--c);display:block}#rtx{min-width:148px}#rtx b{font-size:1.02em}#rtx span{opacity:.85;margin-left:6px;font-size:.9em}#rtx div{height:6px;background:#fff3;margin-top:5px}#rtx i{display:block;height:100%;background:var(--c)}
+#race{left:50%;bottom:12px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:#0a2a32b8;border-radius:6px;padding:7px 10px;text-shadow:none}#race svg{width:34px;height:34px;color:var(--c);display:block}#rtx{min-width:148px}#rtx b{font-size:1.02em}#rtx span{opacity:.85;margin-left:6px;font-size:.9em}#rtx div{height:6px;background:#fff3;margin-top:5px}#rtx i{display:block;height:100%;background:var(--c)}#rpas{display:block;font-style:normal;font-size:.86em;margin-top:5px;padding:1px 6px;border-radius:3px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 45%,transparent) var(--p,0%),#ffffff1f var(--p,0%))}
 #rbout{display:flex;align-items:center;gap:8px;font-weight:600;opacity:.75;white-space:nowrap}#rbout.pret{opacity:1}#rcd{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;font:800 19px/1 var(--chiffre);background:conic-gradient(#0a2a32 var(--p),#52757c 0)}.pret #rcd{background:var(--c);color:var(--nuit)}
 #coups{left:calc(50% + 46px);top:calc(50% + 26px);font-weight:700;font-size:1.12em}#etat{left:50%;top:61%;transform:translateX(-50%);font-size:1.2em;white-space:nowrap}
 #givre,#braise{inset:0;opacity:0;transition:opacity .2s;box-shadow:inset 0 0 20cqh #6cc9ffcc}#braise{box-shadow:inset 0 0 18cqh #ff8a2acc}
@@ -127,7 +127,7 @@ html:not(.serveur) :is(.ligne,.serv){display:none!important}.accueil[data-avec=l
       <div id="mire"><i></i><i></i><i></i><i></i></div><div id="point"></div><div id="touche"></div><div id="nomvu"></div><div id="dir"></div>
       <div id="prog" hidden><i></i></div><div id="aide"></div>
       <div id="vie"><div><span>Santé</span><div class="num" id="pv">100</div></div><div><span>Gilet</span><div class="num" id="gi">0</div></div></div>
-      <div id="race" hidden><div id="remb"></div><div id="rtx"><b id="rnom"></b><span id="rniv"></span><div><i id="rexp"></i></div></div><div id="rbout"><div id="rcd"></div><span id="rult"></span></div></div><div id="coups"></div><div id="etat"></div>
+      <div id="race" hidden><div id="remb"></div><div id="rtx"><b id="rnom"></b><span id="rniv"></span><div><i id="rexp"></i></div><em id="rpas"></em></div><div id="rbout"><div id="rcd"></div><span id="rult"></span></div></div><div id="coups"></div><div id="etat"></div>
       <div id="argent"></div><div id="mun"><span id="arme"></span><div class="num" id="bal"></div></div><div id="sac"></div>
     </div>
 <style>
@@ -167,7 +167,7 @@ html:not(.tel) .doigt,.tel .souris{display:none!important}
 
 <style>
 .lr{background:var(--nuit);color:var(--sel)}.lr .w{display:grid;gap:30px}.fiches{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
-.fiches article{display:grid;gap:8px;align-content:start}.fiches img{width:100%;aspect-ratio:1.05;object-fit:cover;background:var(--c)}.fiches h3{font-size:32px;margin-top:6px}.fiches ul{margin:0;padding:0;list-style:none;font-weight:600}.fiches li{padding:7px 0;border-bottom:1px solid #f8fbfa33}.sup{color:var(--c);font-weight:700}
+.fiches article{display:grid;gap:8px;align-content:start}.fiches img{width:100%;aspect-ratio:1.05;object-fit:cover;background:var(--c)}.fiches h3{font-size:32px;margin-top:6px}.fiches ul{margin:0;padding:0;list-style:none;font-weight:600}.fiches li small{display:block;font-weight:400;font-size:.88em;opacity:.9}.fiches li{padding:7px 0;border-bottom:1px solid #f8fbfa33}.sup{color:var(--c);font-weight:700}
 @media(max-width:860px){.fiches{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <section class="lr" id="lesraces"><div class="w"><h2>Quatre races, 25 niveaux</h2><p>Dans la Guerre des races, chaque élimination rapporte de l'expérience et renforce tes pouvoirs. Après le niveau 25, la forme suprême ajoute 12 % de puissance. Elle se gagne en jouant.</p><div class="fiches" id="fiches"></div></div></section>

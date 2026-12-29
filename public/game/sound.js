@@ -49,6 +49,7 @@ export const play = {
   jingle(win) { if (!A) return; const v = bus(null, .3, .5), t = A.currentTime; (win ? [392, 494, 587, 784] : [440, 392, 330, 262]).forEach((f, i) => { tone(v, t + i * .13, .55, 'triangle', f, f, .5, .01); tone(v, t + i * .13, .4, 'sine', f * 2, f * 2, .12, .01); }); },
   zap(pos) { if (!A) return; const v = bus(pos, 1, .5, 9), t = A.currentTime; for (let i = 0; i < 4; i++) burst(v, t + i * .045, .07, 'bandpass', 5200 - i * 700, 1600, 1, 1.2); tone(v, t, .3, 'sawtooth', 140, 45, .35); },
   whoosh(pos, up) { if (!A) return; const v = bus(pos, .9, .5, 7), t = A.currentTime; burst(v, t, .4, 'bandpass', up ? 500 : 2600, up ? 3200 : 400, .9, 1.6); tone(v, t, .35, 'sine', up ? 330 : 620, up ? 990 : 180, .3, .02); },
+  devore(pos) { if (!A || !near(pos, 16)) return; const v = bus(pos, .7, .1, 3), t = A.currentTime; for (const d of [0, .11, .2]) { burst(v, t + d, .07, 'lowpass', 1500, 260, .9, 1.2); burst(v, t + d + .02, .03, 'bandpass', 3200, 1500, .3, 1); } },
   chill(pos) { if (!A || !near(pos, 22)) return; const v = bus(pos, .35, .4, 5), t = A.currentTime; for (const f of [2400, 3100, 3900]) tone(v, t, .25, 'sine', f, f * .92, .18); },
   crit(pos) { if (!A || !near(pos, 26)) return; const v = bus(pos, .6, .2, 6), t = A.currentTime; tone(v, t, .16, 'square', 190, 70, .35); burst(v, t, .08, 'bandpass', 1900, 700, 1, 1.4); },
   level() { if (!A) return; const v = bus(null, .32, .6), t = A.currentTime; [523, 659, 784, 1047, 1319].forEach((f, i) => tone(v, t + i * .075, .7, 'triangle', f, f, .45, .01)); },

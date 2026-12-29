@@ -9,6 +9,8 @@ export const TICK = 1 / 64;
 
 // ads : zoom de la visée au clic droit (0.7 = champ de vision réduit à 70 %) ; viser resserre le tir et ralentit la marche
 // kick : recul vertical par balle (degrés), sway : dérive latérale, spread : dispersion debout (degrés)
+// balles de gel des Humains : vue figée, puis en retard, puis un répit avant de pouvoir être regelé (secondes)
+export const GEL = { fige: .5, lent: .5, repit: 2 };
 const REGEN = { wait: 4, rate: 5 };      // secondes sans tirer ni être visé, puis points de vie rendus par seconde
 export const ARMS = {
   couteau: { name: 'Couteau à sel', cat: 'couteau', slot: 3, price: 0, dmg: 40, rate: .5, speed: 1, melee: true, draw: .4 },
@@ -83,12 +85,18 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     if (!keep) { p.inv = {}; give(p, 'couteau'); give(p, 'goeland'); p.armor = 0; p.kit = false; p.nade = { he: 0, flash: 0, smoke: 0 }; }
     p.nade.he = Math.max(1, p.nade.he); p.cook = p.nadeT = 0; p.combat = S.time;      // tout le monde part avec une grenade
     for (const k in p.inv) if (ARMS[k].clip) { p.inv[k].clip = ARMS[k].clip; p.inv[k].res = ARMS[k].res; }
-    Object.assign(p, { hp: 100, alive: true, reloading: 0, shots: 0, punchP: 0, punchY: 0, scope: 0, ads: 0, flash: 0, act: null, slow: 0, next: S.time + .4, spotted: 0, ultAt: S.time + (S.mode === 'melee' ? 2 : 8), cmd: { f: 0, s: 0 }, damage: 0 });
+    Object.assign(p, { hp: 100, alive: true, reloading: 0, shots: 0, punchP: 0, punchY: 0, scope: 0, ads: 0, flash: 0, act: null, slow: 0, next: S.time + .4, spotted: 0, ultAt: S.time + (S.mode === 'melee' ? 2 : 8), cmd: { f: 0, s: 0 }, damage: 0, recu: {} });
     dress(p); p.cur = best(p); p.ai = p.human || client ? null : newAi(p);
   }
   const newAi = p => ({ path: null, pi: 0, goal: null, target: null, react: 0, seen: null, think: R() * .1, errP: 0, errY: 0, burst: 0, rest: 0, strafe: 0, strafeT: 0, stuck: 0, sx: p.x, sz: p.z, st: 0, look: null, role: null, wait: 0, seed: (R() * 1e6) | 0, nade: 0 });
 
   /* ---------- races ---------- */
+  // passif des Humains : invisible après quelques secondes sans bouger ni tirer
+  const reveal = p => { p.still = S.time; p.cloak = false; };
+  // passif des Morts-vivants : les cadavres de ses victimes, à dévorer pendant 10 s
+  S.restes = []; const reste = p => S.restes.filter(c => c.by === p && c.t > S.time);
+  S.reste = reste;
+  S.passif = p => { const w = p.pw; return !w || !p.alive ? 0 : w.cache ? clamp((S.time - p.still) / w.cache, 0, 1) : w.refill ? (p.nade.he >= stock(p) ? 1 : p.nadeT ? clamp(1 - (p.nadeT - S.time) / w.refill, 0, 1) : 0) : 0; };
   function setRace(p, race, lvl, sup) { p.race = race; p.lvl = lvl; p.sup = sup; p.pw = powers(race, lvl, sup); }
   function dress(p) {      // au début d'une manche ou d'une vie
     if (!races) { p.pw = null; return; }
@@ -97,25 +105,25 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
       const l = humans(), xp = l.length ? l.reduce((n, q) => n + (q.prog?.xp || 0), 0) / l.length : races.xp || 0, me = levelFor(xp), n = S.players.filter(q => q.team === p.team).indexOf(p);
       setRace(p, you || online ? RK[(n + S.round * (p.team === 'garde' ? 1 : 3) + (p.team === 'garde' ? 0 : 2)) % 4] : RK[(R() * 4) | 0], clamp(me.lvl + Math.round(R() * 5 - 3), 1, 25), me.sup && n === 2);
     }
-    p.chill = p.rooted = p.rootSafe = p.leap = 0; p.fire = null;
+    p.chill = p.gelSafe = p.rooted = p.rootSafe = p.leap = 0; p.fire = null; reveal(p);
   }
   function gain(p, n) { const g = p?.prog; if (!races || !p?.human || !g) return; const a = levelFor(g.xp); g.xp += n; if (g.store) g.store[g.race] = g.xp; const b = levelFor(g.xp); emit('xp', { p, n }); if (b.lvl > a.lvl || b.sup !== a.sup) { setRace(p, g.race, b.lvl, b.sup); emit('level', { p, lvl: b.lvl, sup: b.sup && !a.sup }); } }
   S.pickRaceFor = (p, r) => { const g = p.prog; if (!Object.hasOwn(RACES, r) || !g) return; if (S.phase === 'freeze' && p.alive) { g.race = r; g.next = null; if (g.store) g.xp = g.store[r] || 0; dress(p); } else g.next = r; };
   S.pickRace = r => S.pickRaceFor(S.you, r);
   S.forceXp = xp => { S.prog.xp = xp; if (S.you.alive) dress(S.you); };
   S.forceLevel = (l, sup) => S.forceXp(xpFor(l, sup));
-  const root = (q, by, t) => { if (!q.alive || S.time < q.rootSafe) return; q.rooted = S.time + t; q.rootSafe = S.time + t + 2.5; emit('proc', { p: q, by, kind: 'root' }); };
+  const root = (q, by, t) => { if (!q.alive || S.time < q.rootSafe) return; q.rooted = S.time + t; q.leap = 0; q.rootSafe = S.time + t + 2.5; emit('proc', { p: q, by, kind: 'root' }); };
   const burn = (q, by, d) => { if (!q.alive) return; q.fire = { by, d, n: 4, next: S.time + .5 }; emit('proc', { p: q, by, kind: 'burn' }); };
   // un coup porté par une balle : critique avant, gel, feu, entrave et vol de vie après
   function strike(q, dmg, by, k, head, odds = 1) {
     const w = by.pw; let crit = false; if (w?.crit && R() < w.crit.c * odds) { dmg *= w.crit.m; crit = true; }
     const got = hurt(q, dmg, by, k, head); if (!w || !got) return; if (crit) emit('proc', { p: q, by, kind: 'crit', n: got, tir: 1 });
-    if (w.frost && q.alive && R() < w.frost.c * odds) { q.chill = S.time + w.frost.t; emit('proc', { p: q, by, kind: 'frost' }); }
+    if (w.frost && q.alive && S.time >= q.gelSafe && R() < w.frost.c * odds) { q.chill = S.time + GEL.fige + GEL.lent; q.gelSafe = q.chill + GEL.repit; emit('proc', { p: q, by, kind: 'frost' }); }
     if (w.burn && R() < w.burn.c * odds) burn(q, by, w.burn.d); if (w.root && R() < w.root.c * odds) root(q, by, w.root.t); heal(by, got);
   }
   function heal(p, got) { const w = p.pw; if (!w?.steal || !p.alive || p.hp >= 100) return; const n = Math.min(100 - p.hp, got * w.steal); p.hp += n; if (n >= 1) emit('proc', { p, by: p, kind: 'heal', n: Math.round(n) }); }
   function ult(p) {
-    const w = p.pw; if (!w || !p.alive || S.phase !== 'live' || S.time < p.ultAt || p.act) return false; const f = dir(p.yaw, p.pitch), e = eye(p); let done = false;
+    const w = p.pw; if (!w || !p.alive || S.phase !== 'live' || S.time < p.ultAt || p.act) return false; if (p.rooted > S.time && (w.blink || w.leap)) { if (p.human) emit('noult', { p }); return false; } const f = dir(p.yaw, p.pitch), e = eye(p); let done = false;
     if (w.blink) {
       const l = Math.hypot(f[0], f[2]) || 1, dx = f[0] / l, dz = f[2] / l;
       // vise un étage, une passerelle ou un perchoir : on arrive là où on regarde ; sinon, tout droit sur le même niveau
@@ -125,13 +133,15 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     } else if (w.chain) {
       const seen = enemies(p).map(q => { const dx = q.x - p.x, dy = q.y + 1.1 - e, dz = q.z - p.z, d = Math.hypot(dx, dy, dz); return { q, d, a: Math.acos(clamp((dx * f[0] + dy * f[1] + dz * f[2]) / d, -1, 1)) }; }).filter(o => o.d < 20 && o.a < .5 && S.sees(p, o.q)).sort((a, b) => a.a - b.a);
       if (seen.length) { const pts = [{ x: p.x, y: e - .25, z: p.z }], hit = []; let c = seen[0].q, d = w.chain; while (c && hit.length < 3) { hit.push(c); pts.push({ x: c.x, y: c.y + 1.1, z: c.z }); const o = c; hurt(o, d, p, 'eclair', false); d *= .75; c = enemies(p).filter(q => !hit.includes(q) && Math.hypot(q.x - o.x, q.z - o.z) < 9 && M.clear(o.x, o.y + 1.2, o.z, q.x, q.y + 1.2, q.z)).sort((m, n) => Math.hypot(m.x - o.x, m.z - o.z) - Math.hypot(n.x - o.x, n.z - o.z))[0]; } emit('ult', { p, kind: 'chain', pts }); done = true; }
-    } else if (w.leap) { const l = Math.hypot(f[0], f[2]) || 1; p.vx = f[0] / l * 13.5; p.vz = f[2] / l * 13.5; p.vy = 4.6 + clamp(f[1], 0, .6) * 5; p.ground = false; p.leap = S.time + 1.1; p.rooted = 0; emit('ult', { p, kind: 'leap' }); done = true; }
-    else if (w.ring) { emit('ult', { p, kind: 'ring', r: w.ring }); for (const q of enemies(p)) if (Math.hypot(q.x - p.x, q.z - p.z) < w.ring && S.sees(p, q)) { q.rootSafe = 0; root(q, p, .5); burn(q, p, w.burn.d); } done = true; }
-    if (done) p.ultAt = S.time + w.cd; else if (p.human) emit('noult', { p }); return done;
+    } else if (w.leap) { const l = Math.hypot(f[0], f[2]) || 1; p.vx = f[0] / l * 13.5; p.vz = f[2] / l * 13.5; p.vy = 4.6 + clamp(f[1], 0, .6) * 5; p.ground = false; p.leap = S.time + 1.1; emit('ult', { p, kind: 'leap' }); done = true; }
+    else if (w.ring) { emit('ult', { p, kind: 'ring', r: w.ring }); for (const q of enemies(p)) if (Math.hypot(q.x - p.x, q.z - p.z) < w.ring && voit(p, q)) { q.rootSafe = 0; root(q, p, .5); burn(q, p, w.burn.d); } done = true; }
+    if (done) { p.ultAt = S.time + w.cd; reveal(p); } else if (p.human) emit('noult', { p }); return done;
   }
   const stock = p => p.pw?.stock || 1;      // grenades explosives qu'on peut porter
   S.stock = stock;
   function raceStep(p) {
+    if (p.pw.cache) { if (S.phase !== 'live' || p.act || !p.ground || p.cmd.f || p.cmd.s || Math.hypot(p.vx, p.vz) > .4) reveal(p); else p.cloak = S.time - p.still >= p.pw.cache; }
+    if (p.pw.eat && p.hp <= 99 && S.restes.length) { const c = reste(p).find(c => Math.hypot(c.x - p.x, c.z - p.z) < 1.4 && Math.abs(c.y - p.y) < 1.2); if (c) { S.restes.splice(S.restes.indexOf(c), 1); const n = Math.max(1, (100 - p.hp) * p.pw.eat); p.hp = Math.min(100, p.hp + n); emit('proc', { p, by: p, kind: 'mange', n: Math.round(n) }); } }
     if (p.pw.refill && S.phase === 'live') { if (p.nade.he >= stock(p)) p.nadeT = 0; else if (!p.nadeT) p.nadeT = S.time + p.pw.refill; else if (S.time >= p.nadeT) { p.nade.he++; p.nadeT = 0; } }
     if (p.fire && S.time >= p.fire.next) { const f = p.fire; f.next += .5; if (--f.n <= 0) p.fire = null; hurt(p, f.d, f.by, 'feu', false); if (!p.alive) return; }
     if (p.leap > S.time) { for (const q of enemies(p)) if (Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 1.5) { p.leap = 0; p.vx *= .2; p.vz *= .2; const got = hurt(q, p.pw.leap, p, 'bond', false); if (got) { const n = Math.min(100 - p.hp, got); p.hp += n; emit('proc', { p: q, by: p, kind: 'crit', n: got }); } break; } } else if (p.ground) p.leap = 0;
@@ -170,7 +180,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
 
   /* ---------- manches ---------- */
   function startRound() {
-    S.round++;
+    S.round++; S.restes = [];
     if (S.mode === 'charge' && S.round === S.half + 1) {      // changement de camp à la mi-temps
       for (const p of S.players) { p.team = other(p.team); p.alive = false; p.money = 800; if (!p.human) p.name = ''; }
       const { garde, contre } = S.score; S.score = { garde: contre, contre: garde }; S.streak = { garde: 0, contre: 0 }; label(); emit('half');
@@ -213,16 +223,21 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     if (!q.alive || S.phase === 'freeze') return 0; if (by && by !== q && by.team === q.team) return 0;
     const magic = k === 'feu' || k === 'eclair'; if (q.armor > 0 && k !== 'chute' && !magic) { const pen = ARMS[k]?.pen ?? .6, r = dmg * pen; q.armor = Math.max(0, q.armor - (dmg - r) * .5); dmg = r; }
     q.combat = S.time; if (by && by !== q) by.combat = S.time;
-    dmg = Math.min(q.hp, Math.max(1, Math.round(dmg))); q.hp -= dmg; q.slow = Math.max(q.slow, k === 'chute' || magic ? 0 : .35); if (!magic) q.punchP += (head ? 2.2 : .8) * (q.armor ? .5 : 1) * D; emit('hurt', { p: q, by, dmg, head, k }); if (by && by !== q) by.damage += dmg;
+    dmg = Math.min(q.hp, Math.max(1, Math.round(dmg))); q.hp -= dmg; if (by && by !== q) q.recu[by.id] = (q.recu[by.id] || 0) + dmg; q.slow = Math.max(q.slow, k === 'chute' || magic ? 0 : .35); if (!magic) q.punchP += (head ? 2.2 : .8) * (q.armor ? .5 : 1) * D; emit('hurt', { p: q, by, dmg, head, k }); if (by && by !== q) by.damage += dmg;
     if (q.ai && by && !q.ai.target) { q.ai.look = { y: by.y, x: by.x + (R() - .5) * 4, z: by.z + (R() - .5) * 4, t: S.time + 1.6 }; }
     if (q.hp <= 0) die(q, by, k, head); return dmg;
   }
   function die(q, by, k, head) {
-    q.alive = false; q.deaths++; q.act = null; q.scope = 0; q.respawn = S.time + 3; q.fire = null; q.leap = 0; const back = q.pw?.rein && !q.reined && S.phase === 'live' && R() < q.pw.rein, pr = slotOf(q, 1);
+    q.alive = false; q.cloak = false; q.deaths++; q.act = null; q.scope = 0; q.respawn = S.time + 3; q.fire = null; q.leap = 0; const back = q.pw?.rein && !q.reined && S.phase === 'live' && R() < q.pw.rein, pr = slotOf(q, 1);
     if (back) { q.reined = true; q.revive = S.time + (S.mode === 'melee' ? 1 : 1.8); q.saved = { inv: q.inv, armor: Math.max(q.armor, 50), kit: q.kit, nade: q.nade }; emit('proc', { p: q, by: q, kind: 'rein' }); } else if (pr) drop(q, pr);
     if (S.bomb?.carrier === q) dropBomb(q);
     if (by && by !== q) { by.kills++; pay(by, ARMS[k]?.reward ?? 300); gain(by, GAIN.kill + (head ? GAIN.head : 0)); if (S.mode === 'melee' && S.phase === 'live') S.score[by.team]++; }
     emit('kill', { p: q, by, k, head });
+    if (by && by !== q && by.alive && by.pw) {
+      if (by.pw.eat) { const y = M.floorAt(q.x, q.z, q.y, 6); S.restes = S.restes.filter(c => c.t > S.time); S.restes.push({ by, x: q.x, y: isNaN(y) ? q.y : y, z: q.z, t: S.time + 10 }); }
+      // passif des Elfes : plus ils ont blessé leur cible, plus sa mort leur rend de bouclier
+      if (by.pw.shield) { const n = Math.min(100 - by.armor, (q.recu[by.id] || 0) * by.pw.shield); if (n >= 1) { by.armor += n; emit('proc', { p: by, by, kind: 'bouclier', n: Math.round(n) }); } }
+    }
     q.inv = {}; q.armor = 0; q.kit = false; q.nade = { he: 0, flash: 0, smoke: 0 };
     if (S.mode === 'melee' && S.score[by?.team] >= S.target && S.phase === 'live') { S.phase = 'over'; S.until = S.time + 5; S.over = by.team; emit('end', { win: by.team, why: 'score' }); }
   }
@@ -251,7 +266,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     for (const q of enemies(p)) { const y = q.y + 1; for (const e of ends) { const dx = e.x - o[0], dy = e.y - o[1], dz = e.z - o[2], t = clamp(((q.x - o[0]) * dx + (y - o[1]) * dy + (q.z - o[2]) * dz) / (dx * dx + dy * dy + dz * dz || 1), 0, 1); if (Math.hypot(o[0] + dx * t - q.x, o[1] + dy * t - y, o[2] + dz * t - q.z) < 2) { q.combat = S.time; break; } } }
   }
   function fire(p, alt) {
-    const w = arm(p), k = p.cur, inv = p.inv[k];
+    const w = arm(p), k = p.cur, inv = p.inv[k]; reveal(p);
     if (w.melee) {
       p.next = S.time + (alt ? 1.1 : w.rate); p.combat = S.time; emit('swing', { p, alt }); const o = [p.x, eye(p), p.z], d = dir(p.yaw, p.pitch);
       for (const q of enemies(p)) { const g = seenBy(p, q), h = hitBody(o, d, g) || hitBody(o, dir(p.yaw + .15, p.pitch), g) || hitBody(o, dir(p.yaw - .15, p.pitch), g); if (h && h.t < 1.75) { const back = Math.cos(wrap(p.yaw - q.yaw)) > .5; { const cl = p.pw?.claw || 1, got = hurt(q, (alt ? (back ? 200 : 65) : (back ? 90 : 40)) * cl, p, k, false); if (got) heal(p, got * 1.5); } if (!client) emit('hit', { p, q, kind: 'body', x: o[0] + d[0] * h.t, y: o[1] + d[1] * h.t, z: o[2] + d[2] * h.t }); return; } }
@@ -278,7 +293,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
   S.dir = dir;
   function startReload(p) { const w = arm(p), i = p.inv[p.cur]; if (!w?.clip || !i || p.reloading || i.clip >= w.clip || i.res <= 0) return; p.reloading = S.time + w.reload; p.scope = 0; emit('reload', { p, t: w.reload }); }
   function throwNade(p, soft) {
-    const k = p.cur; p.cook = 0; p.combat = S.time; p.nade[k]--; if (client) { emit('throw', { p, k }); p.cur = ''; select(p, best(p)); return; } const d = dir(p.yaw, p.pitch + (soft ? .05 : .16)), v = soft ? 9.2 : 21.5;
+    const k = p.cur; p.cook = 0; reveal(p); p.combat = S.time; p.nade[k]--; if (client) { emit('throw', { p, k }); p.cur = ''; select(p, best(p)); return; } const d = dir(p.yaw, p.pitch + (soft ? .05 : .16)), v = soft ? 9.2 : 21.5;
     S.nades.push({ id: ++uid, k, by: p, x: p.x + d[0] * .4, y: eye(p) - .05, z: p.z + d[2] * .4, vx: d[0] * v + p.vx * .8, vy: d[1] * v + Math.max(0, p.vy) * .5, vz: d[2] * v + p.vz * .8, t: S.time + (k === 'smoke' ? 1.9 : 1.6), n: 0 });
     emit('throw', { p, k }); p.cur = ''; select(p, best(p));
   }
@@ -290,7 +305,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     // accroupi
     const want = c.crouch ? 1 : 0; if (want > p.crouch || (want < p.crouch && !M.blocked(p.x, p.y, p.z, 1.8))) p.crouch = clamp(p.crouch + Math.sign(want - p.crouch) * dt * 7, 0, 1); p.h = 1.8 - .5 * p.crouch;
     // déplacement façon Source : friction au sol, accélération, contrôle en l'air
-    let max = 6.985 * (w?.speed ?? .96) * (p.scope ? .6 : 1 - .32 * p.ads) * (p.slow ? .72 : 1); if (p.crouch > .5 && p.ground) max *= .36; else if (c.walk) max *= .52; if (p.pw) { if (p.chill > S.time) max *= .5; if (p.cur === 'couteau' && p.pw.run) max *= p.pw.run; if (p.rooted > S.time) { max = 0; if (p.ground) p.vx = p.vz = 0; } } if (frozen || busy) max = 0;
+    let max = 6.985 * (w?.speed ?? .96) * (p.scope ? .6 : 1 - .32 * p.ads) * (p.slow ? .72 : 1); if (p.crouch > .5 && p.ground) max *= .36; else if (c.walk) max *= .52; if (p.pw) { if (p.cur === 'couteau' && p.pw.run) max *= p.pw.run; if (p.rooted > S.time) { max = 0; p.vx = p.vz = 0; } } if (frozen || busy) max = 0;
     const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw); let ix = -sy * c.f + cy * c.s, iz = -cy * c.f - sy * c.s; const il = Math.hypot(ix, iz); if (il > 0) { ix /= il; iz /= il; }
     if (p.ground) {
       if (c.jump && !frozen && !busy && !(p.rooted > S.time)) { p.vy = 7.35; p.ground = false; emit('jump', { p }); }
@@ -353,7 +368,8 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
 
   /* ---------- bots ---------- */
   const smoked = (ax, ay, az, bx, by, bz) => { for (const s of S.smokes) { const dx = bx - ax, dy = by - ay, dz = bz - az, l = dx * dx + dy * dy + dz * dz, t = clamp(((s.x - ax) * dx + (s.y + 1.2 - ay) * dy + (s.z - az) * dz) / l, 0, 1); if (Math.hypot(ax + dx * t - s.x, ay + dy * t - s.y - 1.2, az + dz * t - s.z) < 2.7 * Math.min(1, (S.time - s.t0) * 1.6)) return true; } return false; };
-  S.sees = (p, q) => { const e = eye(p); for (const y of [eye(q), q.y + 1.0 - q.crouch * .3]) if (M.clear(p.x, e, p.z, q.x, y, q.z) && !smoked(p.x, e, p.z, q.x, y, q.z)) return true; return false; };
+  S.sees = (p, q) => !(q.cloak && q.team !== p.team) && voit(p, q);      // un Humain camouflé n'est vu d'aucun ennemi
+  const voit = (p, q) => { const e = eye(p); for (const y of [eye(q), q.y + 1.0 - q.crouch * .3]) if (M.clear(p.x, e, p.z, q.x, y, q.z) && !smoked(p.x, e, p.z, q.x, y, q.z)) return true; return false; };
   function think(p) {
     const skill = skillOf(p), a = p.ai, now = S.time; a.think = now + .09 + R() * .04;
     let best = null, bd = 1e9;
@@ -381,7 +397,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     if (a.perch > now) { if (S.bomb?.state === 'planted' || S.bomb?.carrier === p) a.perch = 0; else return; }
     // objectifs
     const b = S.bomb, arrived = !a.path;
-    if (S.mode === 'melee') { if (arrived || now > (a.repost || 0)) { const e = enemies(p), q = e[(R() * e.length) | 0], s = q && R() < .6 ? q : M.randomSpot(R, (x, z, y) => y > -.1); go(p, s, 3); a.repost = now + 12; } }
+    if (S.mode === 'melee') { const c = p.pw?.eat && p.hp < 80 && !a.target && reste(p).find(c => c !== a.repas && Math.hypot(c.x - p.x, c.z - p.z) < 14); if (c) { a.repas = c; go(p, c, 0); a.repost = now + 5; } else if (arrived || now > (a.repost || 0)) { const e = enemies(p), q = e[(R() * e.length) | 0], s = q && R() < .6 ? q : M.randomSpot(R, (x, z, y) => y > -.1); go(p, s, 3); a.repost = now + 12; } }
     else if (p.team === 'contre') {
       if (b.state === 'ground') { const l = alive('contre').filter(q => q.ai).sort((m, n) => Math.hypot(m.x - b.x, m.z - b.z) - Math.hypot(n.x - b.x, n.z - b.z)); if (l[0] === p && a.role !== 'fetch') { a.role = 'fetch'; go(p, b, 0); } }
       else if (a.role === 'fetch') { a.role = S.plan.site; a.way = null; const s = siteSpot(a.role, 5); go(p, s); }
@@ -453,7 +469,7 @@ export function createSim({ mode = 'charge', team = 'garde', level = 'normal', t
     for (const o of S.players) if (o !== p && o.alive && o.team === p.team) { const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz); if (d < .85 && d > .01 && (mx || mz)) { mx += dx / d * .7 + dz / d * .3; mz += dz / d * .7 - dx / d * .3; } }
     if (mx || mz) { const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw); c.f = -sy * mx - cy * mz; c.s = cy * mx - sy * mz; }
   }
-  function turn(p, y, pi, rate, k, dt) { const dy = wrap(y - p.yaw), dp = pi - p.pitch, m = rate * dt; p.yaw = wrap(p.yaw + clamp(dy * Math.min(1, k * dt), -m, m)); p.pitch = clamp(p.pitch + clamp(dp * Math.min(1, k * dt), -m, m), -1.5, 1.5); }
+  function turn(p, y, pi, rate, k, dt) { const gel = p.chill - S.time; if (gel > GEL.lent) return; if (gel > 0) rate *= .25; const dy = wrap(y - p.yaw), dp = pi - p.pitch, m = rate * dt; p.yaw = wrap(p.yaw + clamp(dy * Math.min(1, k * dt), -m, m)); p.pitch = clamp(p.pitch + clamp(dp * Math.min(1, k * dt), -m, m), -1.5, 1.5); }
 
   /* ---------- grenades et charge ---------- */
   function stepNades(dt) {

@@ -1,6 +1,6 @@
 // Format des messages entre le serveur et les joueurs. Partagé par les deux.
 import { ARMS } from './sim.js';
-export const VERSION = 2;
+export const VERSION = 3;
 export const WK = [...Object.keys(ARMS), 'he', 'flash', 'smoke', 'bombe', ''];
 export const PH = ['freeze', 'live', 'over', 'done'], ST = ['carried', 'ground', 'planted', 'defused', 'exploded'];
 const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000, r4 = v => Math.round(v * 1e4) / 1e4;
@@ -19,7 +19,7 @@ export function readCmd(a) {      // tout ce qui vient d'un joueur est vérifié
 export function packWorld(S) {
   const b = S.bomb; return {
     t: r3(S.time), h: PH.indexOf(S.phase), u: r2(S.until), e: r2(S.buyEnd), n: S.round, s: [S.score.garde, S.score.contre], o: S.over || 0,
-    p: S.players.map(p => [(p.alive ? 1 : 0) | (p.ground ? 2 : 0) | (p.scope ? 4 : 0) | (p.act ? 8 : 0) | (p.chill > S.time ? 16 : 0) | (p.rooted > S.time ? 32 : 0) | (p.fire ? 64 : 0) | (p.spotted > S.time ? 128 : 0) | (p.ads > .5 ? 256 : 0) | (p.revive ? 512 : 0), Math.round(p.x * 100), Math.round(p.y * 100), Math.round(p.z * 100), Math.round(p.yaw * 1000), Math.round(p.pitch * 1000), Math.round(p.crouch * 10), WK.indexOf(p.cur), Math.max(0, Math.ceil(p.hp))]),
+    p: S.players.map(p => [(p.alive ? 1 : 0) | (p.ground ? 2 : 0) | (p.scope ? 4 : 0) | (p.act ? 8 : 0) | (p.chill > S.time ? 16 : 0) | (p.rooted > S.time ? 32 : 0) | (p.fire ? 64 : 0) | (p.spotted > S.time ? 128 : 0) | (p.ads > .5 ? 256 : 0) | (p.revive ? 512 : 0) | (p.cloak ? 1024 : 0), Math.round(p.x * 100), Math.round(p.y * 100), Math.round(p.z * 100), Math.round(p.yaw * 1000), Math.round(p.pitch * 1000), Math.round(p.crouch * 10), WK.indexOf(p.cur), Math.max(0, Math.ceil(p.hp))]),
     b: b ? [ST.indexOf(b.state), b.carrier ? b.carrier.id : -1, r2(b.x), r2(b.y), r2(b.z), b.site || 0, r2(b.t || 0)] : 0,
     g: S.nades.map(n => [n.id, WK.indexOf(n.k), r2(n.x), r2(n.y), r2(n.z)]), f: S.smokes.map(n => [n.id, r2(n.x), r2(n.y), r2(n.z), r2(n.t0), r2(n.t)]), d: S.drops.map(d => [d.id, WK.indexOf(d.k), r2(d.x), r2(d.y), r2(d.z), r2(d.yaw)]),
   };
@@ -27,7 +27,7 @@ export function packWorld(S) {
 export const packRoster = S => S.players.map(p => [p.name, p.team === 'garde' ? 0 : 1, p.human ? 1 : 0, p.race || 0, p.lvl || 0, p.sup ? 1 : 0, p.kills, p.deaths, Math.round(p.damage)]);
 export function packOwn(p, S) {   // ce que seul le joueur concerné a besoin de savoir
   const left = v => v > S.time ? r2(v - S.time) : 0, inv = {}; for (const k in p.inv) inv[k] = [p.inv[k].clip, p.inv[k].res];
-  return { a: p.ack, m: [r4(p.x), r4(p.y), r4(p.z), r4(p.vx), r4(p.vy), r4(p.vz), p.ground ? 1 : 0, r3(p.crouch)], hp: r2(p.hp), ar: Math.ceil(p.armor), mo: p.money, k: p.kit ? 1 : 0, i: inv, g: [p.nade.he, p.nade.flash, p.nade.smoke], c: WK.indexOf(p.cur), rl: left(p.reloading), ac: p.act ? [p.act.type, r2(S.time - p.act.t0), p.act.dur] : 0, ul: left(p.ultAt), sl: r2(p.slow), fl: [r2(p.flash), r2(p.flashMax)], rs: left(p.respawn), x: p.prog ? [p.prog.race, p.prog.xp, p.prog.next || 0] : 0 };
+  return { a: p.ack, m: [r4(p.x), r4(p.y), r4(p.z), r4(p.vx), r4(p.vy), r4(p.vz), p.ground ? 1 : 0, r3(p.crouch)], hp: r2(p.hp), ar: Math.ceil(p.armor), mo: p.money, k: p.kit ? 1 : 0, i: inv, g: [p.nade.he, p.nade.flash, p.nade.smoke], c: WK.indexOf(p.cur), rl: left(p.reloading), ac: p.act ? [p.act.type, r2(S.time - p.act.t0), p.act.dur] : 0, ul: left(p.ultAt), sl: r2(p.slow), fl: [r2(p.flash), r2(p.flashMax)], rs: left(p.respawn), ge: left(p.chill), pa: Math.round(S.passif(p) * 20) / 20, co: S.reste(p).map(c => [r2(c.x), r2(c.y), r2(c.z)]), x: p.prog ? [p.prog.race, p.prog.xp, p.prog.next || 0] : 0 };
 }
 
 /* ---------- événements : sons, effets, annonces ---------- */
