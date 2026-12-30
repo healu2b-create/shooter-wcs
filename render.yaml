@@ -13,5 +13,11 @@ services:
         value: "2"
       - key: ECO             # réduit de moitié les réveils et les messages ; à retirer avec une offre payante
         value: "1"
+      - key: DISCORD_CLIENT_ID      # connexion Discord : sans ces trois valeurs, le jeu marche sans comptes
+        sync: false
+      - key: DISCORD_CLIENT_SECRET
+        sync: false
+      - key: DATABASE_URL
+        sync: false
       - key: NODE_VERSION
         value: "22"

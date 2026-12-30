@@ -65,3 +65,12 @@ COMMENT ÇA MARCHE
 
 Three.js est sous licence MIT, les polices sous licence SIL OFL (textes dans
 public/lib).
+
+COMPTES DISCORD (facultatif)
+Sans réglage, le jeu marche sans comptes. Pour garder les niveaux de chaque joueur, renseigne ces trois variables chez l'hébergeur,
+jamais dans un fichier du projet :
+  DISCORD_CLIENT_ID       numéro de l'application (portail développeur de Discord, page OAuth2)
+  DISCORD_CLIENT_SECRET   clé secrète de l'application (même page)
+  DATABASE_URL            adresse de la base Postgres (Neon : bouton Connect)
+Adresse de retour à déclarer dans Discord : https://ADRESSE-DU-JEU/auth/retour
+Facultatif : BANNIS = numéros de comptes Discord refusés, séparés par des virgules. AGE_MIN = âge minimum d'un compte Discord, en jours.
